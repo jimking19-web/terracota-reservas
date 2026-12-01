@@ -849,8 +849,14 @@ export default {
       if ((m = path.match(/^\/foto\/(\d+)(?:\.\w+)?$/))) {
         const p = await env.DB.prepare('SELECT mime, data, src FROM photos WHERE id = ?').bind(Number(m[1])).first();
         if (!p) return new Response('No encontrada', { status: 404 });
-        if (p.src) return env.ASSETS.fetch(new Request(new URL(p.src, url), req));
-        return new Response(new Uint8Array(p.data), { headers: { 'Content-Type': p.mime, 'Cache-Control': 'public, max-age=31536000, immutable' } });
+        // CORS abierto en las fotos: el agente de Instagram las descarga desde instagram.com para publicarlas.
+        const cors = { 'Access-Control-Allow-Origin': '*' };
+        if (p.src) {
+          const a = await env.ASSETS.fetch(new Request(new URL(p.src, url), req));
+          const h = new Headers(a.headers); h.set('Access-Control-Allow-Origin', '*');
+          return new Response(a.body, { status: a.status, headers: h });
+        }
+        return new Response(new Uint8Array(p.data), { headers: { 'Content-Type': p.mime, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors } });
       }
       if ((m = path.match(/^\/fianza\/(TS-[A-Z0-9]{6})$/))) {
         env = await withConfig(env);
