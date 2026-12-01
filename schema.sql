@@ -231,3 +231,10 @@ CREATE TABLE IF NOT EXISTS vouchers (
   paid_at TEXT, expires_at TEXT,       -- válido para estancias hasta esta fecha
   booking_id INTEGER, used_at TEXT, note TEXT
 );
+
+-- Agentes con IA (tareas programadas de Claude): reputación e Instagram
+CREATE TABLE IF NOT EXISTS reputacion (id INTEGER PRIMARY KEY AUTOINCREMENT, plataforma TEXT NOT NULL, autor TEXT NOT NULL, fecha TEXT, nota REAL, texto TEXT, respondida INTEGER DEFAULT 0, borrador TEXT, visto_el TEXT DEFAULT (date('now')), UNIQUE(plataforma, autor, fecha));
+CREATE TABLE IF NOT EXISTS ig_cola (usuario TEXT PRIMARY KEY, origen TEXT, anadida TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS ig_seguidas (usuario TEXT PRIMARY KEY, origen TEXT, fecha TEXT DEFAULT (datetime('now')), me_sigue INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS ig_comentarios (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT DEFAULT (datetime('now')), usuario TEXT, post_url TEXT UNIQUE, texto TEXT);
+CREATE TABLE IF NOT EXISTS ig_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT DEFAULT (datetime('now')), tema TEXT, foto_id INTEGER, texto TEXT, estado TEXT DEFAULT 'preparada');
