@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Genera un reel vertical de la serie «Manual para no hacer nada» de Terracota Suites.
+
+Uso: python3 reel_manual.py capitulo.json salida.mp4
+capitulo.json = {"numero": 1, "titulo": "La chimenea", "siguiente": "La bañera",
+                 "pasos": [{"foto": 120, "texto": "Coge dos troncos.\nLos más secos."}, ...]}
+Las fotos se descargan de la web de reservas (/foto/<id>). Música suave generada (sin derechos).
+Necesita: Python 3 + Pillow, ffmpeg. El resultado pesa < 3,8 MB para poder subirlo a Instagram.
+"""
+import json, os, subprocess, sys, tempfile
+from PIL import Image, ImageDraw, ImageFont
+
+WEB = 'https://terracota-reservas.podium-cloud.workers.dev'
+W, H, D = 1080, 1920, 3.0
+TERRA, PAPER, INK = (168, 74, 46), (244, 236, 222), (40, 32, 28)
+
+def font(cands, size):
+    for c in cands:
+        if os.path.exists(c):
+            return ImageFont.truetype(c, size)
+    return ImageFont.load_default()
+
+MONO = ['/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf', '/System/Library/Fonts/Courier.ttc']
+MONOB = ['/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf', '/System/Library/Fonts/Courier.ttc']
+SERIF = ['/usr/share/fonts/truetype/google-fonts/Lora-Italic-Variable.ttf', '/System/Library/Fonts/Supplemental/Georgia Italic.ttf']
+
+def run(cmd):
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def cover(path):
+    im = Image.open(path).convert('RGB'); w, h = im.size
+    tw, th = int(W * 1.12), int(H * 1.12)
+    s = max(tw / w, th / h); im = im.resize((int(w * s) + 1, int(h * s) + 1)); w, h = im.size
+    l, t = (w - tw) // 2, (h - th) // 2
+    return im.crop((l, t, l + tw, t + th))
+
+def main(spec_path, out):
+    spec = json.load(open(spec_path, encoding='utf-8'))
+    tmp = tempfile.mkdtemp()
+    mono, monob, serif = font(MONO, 46), font(MONOB, 36), font(SERIF, 70)
+    clips = []
+    # Portada del capítulo
+    card = Image.new('RGB', (W, H), TERRA); d = ImageDraw.Draw(card)
+    d.text((W // 2, 760), 'MANUAL PARA NO HACER NADA', font=monob, fill=PAPER, anchor='mm')
+    d.text((W // 2, 900), f"Capítulo {spec['numero']}", font=serif, fill=PAPER, anchor='mm')
+    d.text((W // 2, 1000), spec['titulo'], font=serif, fill=PAPER, anchor='mm')
+    card.save(f'{tmp}/portada.png')
+    run(['ffmpeg', '-y', '-loop', '1', '-t', '2.2', '-i', f'{tmp}/portada.png', '-vf', 'fade=in:st=0:d=0.3,fade=out:st=1.9:d=0.3,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c00.mp4'])
+    clips.append(f'{tmp}/c00.mp4')
+    for i, paso in enumerate(spec['pasos'], 1):
+        src = f"{tmp}/f{i}.jpg"
+        run(['curl', '-sfL', '-A', 'Mozilla/5.0 (Terracota reel)', '-o', src, f"{WEB}/foto/{paso['foto']}"])
+        cover(src).save(f'{tmp}/bg{i}.png')
+        ov = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
+        lines = paso['texto'].count('\n') + 1
+        y0 = 1330; y1 = y0 + 150 + lines * 64
+        d.rectangle((90, y0, 990, y1), fill=PAPER + (236,))
+        d.text((140, y0 + 45), f"CAPÍTULO {spec['numero']} · PASO {i}", font=monob, fill=TERRA)
+        d.multiline_text((140, y0 + 120), paso['texto'], font=mono, fill=INK, spacing=18)
+        ov.save(f'{tmp}/ov{i}.png')
+        zoom = "1+0.0009*on" if i % 2 else "1.12-0.0009*on"
+        run(['ffmpeg', '-y', '-loop', '1', '-t', str(D), '-i', f'{tmp}/bg{i}.png', '-loop', '1', '-t', str(D), '-i', f'{tmp}/ov{i}.png',
+             '-filter_complex', f"[0]zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps=30,format=yuv420p[b];[1]format=rgba,fade=in:st=0.35:d=0.4:alpha=1[o];[b][o]overlay=0:0,fade=in:st=0:d=0.25,fade=out:st={D-0.25}:d=0.25",
+             '-t', str(D), '-r', '30', '-c:v', 'libx264', '-crf', '28', '-pix_fmt', 'yuv420p', f'{tmp}/c{i:02d}.mp4'])
+        clips.append(f'{tmp}/c{i:02d}.mp4')
+    fin = Image.new('RGB', (W, H), TERRA); d = ImageDraw.Draw(fin)
+    d.text((W // 2, 760), f"Fin del capítulo {spec['numero']}.", font=serif, fill=PAPER, anchor='mm')
+    if spec.get('siguiente'):
+        d.text((W // 2, 880), f"Próximo: {spec['siguiente']}", font=mono, fill=PAPER, anchor='mm')
+    d.text((W // 2, 1000), 'Terracota Suites · Bullas', font=monob, fill=PAPER, anchor='mm')
+    d.text((W // 2, 1070), 'reserva directa en la bio', font=monob, fill=PAPER, anchor='mm')
+    fin.save(f'{tmp}/fin.png')
+    run(['ffmpeg', '-y', '-loop', '1', '-t', '2.6', '-i', f'{tmp}/fin.png', '-vf', 'fade=in:st=0:d=0.4,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c99.mp4'])
+    clips.append(f'{tmp}/c99.mp4')
+    open(f'{tmp}/list.txt', 'w').write(''.join(f"file '{c}'\n" for c in clips))
+    run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{tmp}/list.txt', '-c', 'copy', f'{tmp}/v.mp4'])
+    dur = 2.2 + D * len(spec['pasos']) + 2.6
+    # Acordes suaves La m - Fa - Do - Sol que se repiten, con una campanita; varían de tono según el capítulo
+    k = 2 ** ((spec['numero'] % 5 - 2) / 12)
+    ch = [(220, 261.6, 329.6), (174.6, 220, 261.6), (130.8, 196, 329.6), (196, 246.9, 293.7)]
+    parts = []
+    for j, (a, b, c) in enumerate(ch):
+        parts.append(f"0.06*(sin(2*PI*{a*k:.1f}*t)+sin(2*PI*{b*k:.1f}*t)+sin(2*PI*{c*k:.1f}*t))*eq(mod(floor(t/3.75),4),{j})")
+    expr = '+'.join(parts) + f"+0.03*sin(2*PI*{880*k:.1f}*t)*exp(-6*mod(t,0.9375))"
+    run(['ffmpeg', '-y', '-f', 'lavfi', '-i', f"aevalsrc='{expr}':s=44100", '-t', f'{dur:.2f}',
+         '-af', f'lowpass=f=1800,aecho=0.8:0.7:180|360:0.35|0.2,afade=in:st=0:d=1,afade=out:st={dur-1.5:.2f}:d=1.5,volume=1.6', f'{tmp}/a.wav'])
+    run(['ffmpeg', '-y', '-i', f'{tmp}/v.mp4', '-i', f'{tmp}/a.wav', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out])
+    size = os.path.getsize(out)
+    if size > 3_800_000:
+        small = out.replace('.mp4', '-ligero.mp4')
+        run(['ffmpeg', '-y', '-i', out, '-c:v', 'libx264', '-crf', '32', '-c:a', 'copy', '-movflags', '+faststart', small])
+        os.replace(small, out)
+    print(out, os.path.getsize(out), 'bytes', f'{dur:.1f}s')
+
+if __name__ == '__main__':
+    main(sys.argv[1], sys.argv[2])
