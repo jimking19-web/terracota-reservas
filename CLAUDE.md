@@ -18,6 +18,7 @@ Funciona en **Cloudflare Workers + D1** (la misma cuenta que Podium). Se publica
 - Email de confirmación al huésped con el resumen de la reserva y la factura. El remitente se configura en los secretos de Cloudflare.
 - Facturas sin IVA (exento), a nombre del titular (`src/invoice.js`; los datos fiscales salen del panel, no del código).
 - La cuenta de Stripe es la que usaba con Bookingmood, no la de Bodas de Papel.
+- SumUp es un segundo método de pago opcional (`src/sumup.js`, página de pago de SumUp). Se conecta desde el panel → «Pagos y cuenta» con una clave `sup_sk_…`. Solo se ofrece en reservas sin fianza; los reembolsos se hacen desde la app de SumUp.
 
 ## Estructura
 - `src/index.js`: rutas y API. Un cron cada 15 min sincroniza Airbnb/Booking y libera las reservas no pagadas.

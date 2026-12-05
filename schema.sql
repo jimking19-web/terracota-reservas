@@ -121,6 +121,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   deposit_note TEXT,
   stripe_customer TEXT,
   stripe_pm TEXT,                         -- tarjeta guardada para la fianza
+  pay_method TEXT,                        -- stripe | sumup (cómo se pagó en la web)
+  sumup_checkout TEXT,                    -- id del pago en SumUp
+  sumup_payment TEXT,                     -- código de la transacción de SumUp
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   expires_at TEXT
 );
@@ -215,6 +218,9 @@ CREATE TABLE IF NOT EXISTS campaigns (
 -- ALTER TABLE bookings ADD COLUMN poststay_sent_at TEXT;
 -- ALTER TABLE bookings ADD COLUMN return_code TEXT;
 -- ALTER TABLE subscribers ADD COLUMN welcome_code TEXT;
+-- ALTER TABLE bookings ADD COLUMN pay_method TEXT;      (dic 2026, SumUp; ya aplicado)
+-- ALTER TABLE bookings ADD COLUMN sumup_checkout TEXT;
+-- ALTER TABLE bookings ADD COLUMN sumup_payment TEXT;
 
 -- Vales regalo (por noches, sin fecha)
 CREATE TABLE IF NOT EXISTS vouchers (

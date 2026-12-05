@@ -421,8 +421,18 @@ function openGuestForm() {
   $('#payBtn').textContent = state.site.payments ? `Pagar ${eur(q.total, 2)}` : 'Enviar solicitud de reserva';
   $('#trip').insertAdjacentHTML('beforeend', q.deposit > 0 ? `<div class="deposit-note full">+ fianza de ${eur(q.deposit)} retenida (no cobrada) en tu tarjeta el día antes de la llegada</div>` : '');
   $('.secure').hidden = !state.site.payments;
+  // Elegir Stripe o SumUp (SumUp no sirve para reservas con fianza: la fianza necesita la tarjeta guardada en Stripe)
+  const both = state.site.stripe && state.site.sumup && !(q.deposit > 0);
+  $('#payMethod').hidden = !both;
+  if (!both) $('#guestForm').elements.method.value = state.site.stripe || q.deposit > 0 ? 'stripe' : 'sumup';
+  setSecureText();
   $('#formError').textContent = '';
   $('#guestModal').showModal();
+}
+
+function setSecureText() {
+  const m = $('#guestForm').elements.method.value;
+  $('#secureTxt').textContent = m === 'sumup' ? 'Pago cifrado y procesado por SumUp' : 'Pago cifrado y procesado por Stripe';
 }
 
 async function submitBooking(e) {
@@ -473,6 +483,7 @@ function bind() {
   $('#promoInput').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); applyPromo(); } };
   $('#bookBtn').onclick = openGuestForm;
   $('#guestForm').addEventListener('submit', submitBooking);
+  $('#payMethod').addEventListener('change', setSecureText);
   $$('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
   $('#gallery').onclick = e => { const b = e.target.closest('button'); if (b && state.photos[Number(b.dataset.i)]) openLightbox(Number(b.dataset.i)); };
   $('#openGallery').onclick = () => { showGallery(state.galCat || ''); openLightbox(0); };

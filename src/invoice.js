@@ -89,7 +89,7 @@ export function invoiceHtml(site, unit, b, origin) {
   ${rate > 0 ? `<tr><td>Base imponible</td><td class="n">${money(base)}</td></tr><tr><td>IVA ${String(rate).replace('.', ',')} %</td><td class="n">${money(vat)}</td></tr>` : `<tr><td>Base imponible</td><td class="n">${money(base)}</td></tr><tr><td>IVA</td><td class="n">Exento</td></tr>`}
   <tr class="big"><td>Total</td><td class="n">${money(b.total)}</td></tr>
  </table>
- ${b.paid ? `<div class="paid">✓ Pagado${b.stripe_payment ? ' con tarjeta' : ''}</div>` : ''}
+ ${b.paid ? `<div class="paid">✓ Pagado${b.stripe_payment || b.sumup_payment ? ' con tarjeta' : ''}</div>` : ''}
  <div class="note">${rate > 0 ? '' : esc(site.vat_note || 'Operación exenta de IVA.') + '<br>'}${esc(site.legal_name)} · ${esc(site.legal_id)}</div>
 </div></body></html>`;
 }

@@ -406,3 +406,12 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--t
 body.has-topbar .nav { top: 38px; }
 html:has(body.has-topbar) { scroll-padding-top: 118px; }
 @media (max-width: 560px) { .topbar { font-size: 12.5px; gap: 8px; } .tb-long { display: none; } }
+
+/* Forma de pago (Stripe / SumUp) */
+.paymethod { border: 0; padding: 0; margin: 6px 0 4px; display: grid; gap: 8px; }
+.paymethod legend { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.paymethod label { display: flex; gap: 12px; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #fff; cursor: pointer; }
+.paymethod label:has(input:checked) { border-color: var(--terra); background: var(--terra-l); }
+.paymethod input { accent-color: var(--terra); margin-top: 4px; }
+.paymethod span { display: grid; line-height: 1.35; }
+.paymethod small { color: var(--muted); font-size: 13px; }

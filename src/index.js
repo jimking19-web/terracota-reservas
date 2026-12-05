@@ -5,6 +5,7 @@ import { exportIcal, syncAll, syncFeed } from './ical.js';
 import { track, stats, cleanup as cleanupAnalytics } from './analytics.js';
 import { addSubscriber, unsubscribePage, runMarketing, sendCampaign, marketingStats, welcomeGift, CONSENT_TEXT } from './marketing.js';
 import { createCheckout, verifyWebhook, stripeRequest } from './stripe.js';
+import { createSumupCheckout, getSumupCheckout, sumupMerchant, sumupPaymentId } from './sumup.js';
 import { isVoucherCode, buyVoucher, activateVoucher, voucherPublic, adminVouchers, createManualVoucher, sendVoucherEmails } from './vouchers.js';
 import { runDeposits, placeHold, releaseHold, captureHold, depositCheckout, depositLink, releaseDate } from './deposit.js';
 import { guestEmail, ownerEmail, sendMail, mailEnabled } from './mail.js';
@@ -53,7 +54,7 @@ function makeRef() {
 const sqlNow = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString().replace('T', ' ').slice(0, 19);
 
 // Claves guardadas en D1 que NUNCA se envían al navegador
-const SECRET_KEYS = ['admin_hash', 'setup_code', 'stripe_secret_key', 'stripe_webhook_secret', 'stripe_webhook_id', 'stripe_account', 'smtp_user', 'smtp_pass', 'link_secret', 'analytics_salt'];
+const SECRET_KEYS = ['admin_hash', 'setup_code', 'stripe_secret_key', 'stripe_webhook_secret', 'stripe_webhook_id', 'stripe_account', 'smtp_user', 'smtp_pass', 'link_secret', 'analytics_salt', 'sumup_api_key', 'sumup_merchant', 'sumup_account'];
 
 async function getSettings(db, withSecrets = false) {
   const rows = (await db.prepare('SELECT key, value FROM settings').all()).results;
@@ -77,8 +78,13 @@ async function withConfig(env) {
     ADMIN_HASH: c.admin_hash || '', SETUP_CODE: c.setup_code || '', STRIPE_ACCOUNT: c.stripe_account || '',
     STRIPE_FROM_PANEL: !env.STRIPE_SECRET_KEY && !!c.stripe_secret_key,
     SMTP_USER: c.smtp_user || '', SMTP_PASS: c.smtp_pass || '',
+    SUMUP_API_KEY: env.SUMUP_API_KEY || c.sumup_api_key || '',
+    SUMUP_MERCHANT: env.SUMUP_MERCHANT_CODE || c.sumup_merchant || '',
+    SUMUP_ACCOUNT: c.sumup_account || '', SUMUP_FROM_PANEL: !env.SUMUP_API_KEY && !!c.sumup_api_key,
   };
 }
+
+const sumupOn = env => !!(env.SUMUP_API_KEY && env.SUMUP_MERCHANT);
 
 // Contraseña con PBKDF2 (nunca se guarda en claro)
 async function hashPassword(pw, saltHex) {
@@ -117,11 +123,13 @@ async function safeEqual(a, b) {
 }
 
 // ---------- confirmación de reservas ----------
-async function confirmBooking(env, booking, paymentId, origin) {
+async function confirmBooking(env, booking, paymentId, origin, method = 'stripe') {
   const db = env.DB;
   // Solo la primera confirmación sigue (evita emails dobles si webhook y página llegan a la vez)
-  const upd = await db.prepare("UPDATE bookings SET status = 'confirmed', paid = 1, stripe_payment = ?, expires_at = NULL WHERE id = ? AND status != 'confirmed'")
-    .bind(paymentId || booking.stripe_payment, booking.id).run();
+  const upd = method === 'sumup'
+    ? await db.prepare("UPDATE bookings SET status = 'confirmed', paid = 1, sumup_payment = ?, expires_at = NULL WHERE id = ? AND status != 'confirmed'").bind(paymentId || null, booking.id).run()
+    : await db.prepare("UPDATE bookings SET status = 'confirmed', paid = 1, stripe_payment = ?, expires_at = NULL WHERE id = ? AND status != 'confirmed'")
+      .bind(paymentId || booking.stripe_payment, booking.id).run();
   if (!upd.meta.changes) return;
   const unit = await getUnit(db, booking.unit_id);
   // ¿Se ha solapado mientras pagaba? (p. ej. llegó una reserva por iCal)
@@ -131,7 +139,7 @@ async function confirmBooking(env, booking, paymentId, origin) {
   if (conflict.length) await db.prepare('UPDATE bookings SET internal_note = ? WHERE id = ?').bind(`⚠️ CONFLICTO: noches ocupadas por otra reserva/bloqueo (${conflict.join(', ')}). Revisar.`, booking.id).run();
   if (booking.promo_code && isVoucherCode(booking.promo_code)) await db.prepare("UPDATE vouchers SET status = 'used', used_at = ?, booking_id = ? WHERE code = ?").bind(sqlNow(), booking.id, booking.promo_code.toUpperCase()).run();
   else if (booking.promo_code) await db.prepare('UPDATE promo_codes SET uses = uses + 1 WHERE upper(code) = upper(?)').bind(booking.promo_code).run();
-  if (booking.deposit > 0 && paymentId && env.STRIPE_SECRET_KEY) {
+  if (method === 'stripe' && booking.deposit > 0 && paymentId && env.STRIPE_SECRET_KEY) {
     try {
       const pi = await stripeRequest(env, 'GET', `/payment_intents/${paymentId}`);
       await db.prepare("UPDATE bookings SET stripe_customer = ?, stripe_pm = ?, deposit_status = coalesce(deposit_status, 'pending') WHERE id = ?").bind(pi.customer || null, pi.payment_method || null, booking.id).run();
@@ -175,7 +183,7 @@ async function publicApi(req, env, url, path) {
       db.prepare('SELECT * FROM units WHERE active = 1 ORDER BY sort, id').all(),
       db.prepare('SELECT id, unit_id, caption, category FROM photos ORDER BY sort, id').all(),
     ]);
-    return json({ settings, units: units.results.map(u => pick(u, PUBLIC_UNIT_FIELDS)), photos: photos.results, payments: !!env.STRIPE_SECRET_KEY, today: todayMadrid() },
+    return json({ settings, units: units.results.map(u => pick(u, PUBLIC_UNIT_FIELDS)), photos: photos.results, payments: !!env.STRIPE_SECRET_KEY || sumupOn(env), stripe: !!env.STRIPE_SECRET_KEY, sumup: sumupOn(env), today: todayMadrid() },
       200, { 'Cache-Control': 'public, max-age=30' });
   }
 
@@ -226,8 +234,10 @@ async function publicApi(req, env, url, path) {
     if (b.promo && q.promoError) return bad(q.promoError);
     if (b.expectedTotal != null && Number(b.expectedTotal) !== q.total) return json({ ok: false, error: 'El precio ha cambiado, revisa el nuevo importe', quote: q }, 409);
 
-    const usingStripe = !!env.STRIPE_SECRET_KEY;
-    const expiresMs = Date.now() + (usingStripe ? HOLD_MINUTES * 60000 : REQUEST_HOLD_HOURS * 3600000);
+    // SumUp solo si el huésped lo elige y la reserva no lleva fianza (la fianza necesita la tarjeta guardada en Stripe)
+    const usingSumup = sumupOn(env) && !(q.deposit > 0) && (b.method === 'sumup' || !env.STRIPE_SECRET_KEY);
+    const usingStripe = !usingSumup && !!env.STRIPE_SECRET_KEY;
+    const expiresMs = Date.now() + (usingStripe || usingSumup ? HOLD_MINUTES * 60000 : REQUEST_HOLD_HOURS * 3600000);
     const booking = {
       ref: makeRef(), unit_id: unit.id, checkin: q.checkin, checkout: q.checkout, nights: q.nights, guests: q.guests,
       name: name.slice(0, 120), email: email.slice(0, 160), phone: phone.slice(0, 40), country: String(b.country || '').slice(0, 60),
@@ -265,6 +275,19 @@ async function publicApi(req, env, url, path) {
       }
     }
 
+    if (usingSumup) {
+      try {
+        const site = await getSettings(db);
+        const c = await createSumupCheckout(env, { booking, unit, origin: url.origin, siteName: site.site_name, expiresAt: expiresMs });
+        if (!c.hosted_checkout_url) throw new Error('SumUp no ha devuelto la página de pago');
+        await db.prepare("UPDATE bookings SET pay_method = 'sumup', sumup_checkout = ? WHERE id = ?").bind(c.id, booking.id).run();
+        return json({ ok: true, ref: booking.ref, mode: 'sumup', redirect: c.hosted_checkout_url });
+      } catch (e) {
+        await db.prepare("UPDATE bookings SET status = 'expired' WHERE id = ?").bind(booking.id).run();
+        return bad('No se pudo iniciar el pago con SumUp: ' + e.message, 502);
+      }
+    }
+
     if (!usingStripe) {
       const site = await getSettings(db);
       const o = url.origin;
@@ -277,7 +300,7 @@ async function publicApi(req, env, url, path) {
     try {
       const site = await getSettings(db);
       const session = await createCheckout(env, { booking, unit, origin: url.origin, siteName: site.site_name, expiresAt: expiresMs });
-      await db.prepare('UPDATE bookings SET stripe_session = ? WHERE id = ?').bind(session.id, booking.id).run();
+      await db.prepare("UPDATE bookings SET stripe_session = ?, pay_method = 'stripe' WHERE id = ?").bind(session.id, booking.id).run();
       return json({ ok: true, ref: booking.ref, mode: 'stripe', redirect: session.url });
     } catch (e) {
       await db.prepare("UPDATE bookings SET status = 'expired' WHERE id = ?").bind(booking.id).run();
@@ -308,13 +331,31 @@ async function publicApi(req, env, url, path) {
         if (s.payment_status === 'paid') { await confirmBooking(env, b, s.payment_intent, url.origin); b.status = 'confirmed'; }
       } catch {}
     }
+    if (b.status === 'pending' && b.sumup_checkout && env.SUMUP_API_KEY) {
+      try {
+        const c = await getSumupCheckout(env, b.sumup_checkout);
+        if (c.status === 'PAID') { await confirmBooking(env, b, sumupPaymentId(c), url.origin, 'sumup'); b.status = 'confirmed'; }
+      } catch {}
+    }
     const isExpired = b.status === 'pending' && b.expires_at && b.expires_at < sqlNow();
     return json({ ok: true, ref: b.ref, unit: b.unit_name, checkin: b.checkin, checkout: b.checkout, nights: b.nights, guests: b.guests,
       name: (b.name || '').split(' ')[0], total: b.total, lines: JSON.parse(b.breakdown || '[]'),
-      status: isExpired ? 'expired' : b.status, mode: b.stripe_session ? 'stripe' : 'request',
+      status: isExpired ? 'expired' : b.status, mode: b.sumup_checkout ? 'sumup' : b.stripe_session ? 'stripe' : 'request',
       invoice: b.status === 'confirmed' && invoiceReady(await getSettings(db)) ? await invoiceUrl(db, url.origin, b.ref) : null,
       deposit: b.deposit || 0, depositStatus: b.deposit_status || null,
       depositLink: b.deposit > 0 && b.status === 'confirmed' && !['held', 'captured', 'released'].includes(b.deposit_status) && b.checkout >= todayMadrid() ? await depositLink(db, url.origin, b.ref) : null });
+  }
+
+  // Aviso de SumUp: solo trae el id del pago; siempre se comprueba consultando a SumUp
+  if (path === '/api/sumup/webhook' && req.method === 'POST') {
+    const evt = await body(req);
+    if (!evt.id || !env.SUMUP_API_KEY) return new Response(null, { status: 204 });
+    const b = await db.prepare('SELECT * FROM bookings WHERE sumup_checkout = ?').bind(String(evt.id)).first();
+    if (!b) return new Response(null, { status: 204 });
+    const c = await getSumupCheckout(env, b.sumup_checkout);
+    if (c.status === 'PAID' && b.status !== 'confirmed') await confirmBooking(env, b, sumupPaymentId(c), url.origin, 'sumup');
+    else if (c.status === 'EXPIRED' && b.status === 'pending') await db.prepare("UPDATE bookings SET status = 'expired' WHERE id = ?").bind(b.id).run();
+    return new Response(null, { status: 204 });
   }
 
   if (path === '/api/stripe/webhook' && req.method === 'POST') {
@@ -436,6 +477,25 @@ async function adminApi(req, env, url, path) {
       if (s2.stripe_webhook_id) await fetch(`https://api.stripe.com/v1/webhook_endpoints/${s2.stripe_webhook_id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${s2.stripe_secret_key}` } }).catch(() => {});
     }
     for (const k of ['stripe_secret_key', 'stripe_webhook_secret', 'stripe_webhook_id', 'stripe_account']) await setSetting(db, k, null);
+    return json({ ok: true });
+  }
+
+  // Conectar SumUp desde el panel: valida la clave y averigua el código de comercio
+  if (path === '/api/admin/sumup' && req.method === 'POST') {
+    if (env.SUMUP_API_KEY && !env.SUMUP_FROM_PANEL) return bad('SumUp ya está configurado en Cloudflare');
+    const key = String(b.key || '').trim();
+    if (!/^sup_sk_[A-Za-z0-9]+$/.test(key)) return bad('Esa no parece una clave secreta de SumUp (empieza por sup_sk_)');
+    try {
+      let code = String(b.merchant || '').trim().toUpperCase();
+      let name = '';
+      if (!code) ({ code, name } = await sumupMerchant(key));
+      if (!code) return bad('No he podido averiguar tu código de comercio: escríbelo a mano (lo ves en tu perfil de SumUp, empieza por M)');
+      for (const [k, v] of [['sumup_api_key', key], ['sumup_merchant', code], ['sumup_account', name || code]]) await setSetting(db, k, v);
+      return json({ ok: true, account: name || code, merchant: code });
+    } catch (e) { return bad('SumUp no aceptó la clave: ' + e.message); }
+  }
+  if (path === '/api/admin/sumup' && req.method === 'DELETE') {
+    for (const k of ['sumup_api_key', 'sumup_merchant', 'sumup_account']) await setSetting(db, k, null);
     return json({ ok: true });
   }
 
@@ -567,7 +627,7 @@ async function adminApi(req, env, url, path) {
     return json({ ok: true, extras: extras.results, units: units.results, seasons: seasons.results, promos: promos.results, feeds: feeds.results, photos: photos.results, settings,
       today: todayMadrid(), origin: url.origin, stripe: !!env.STRIPE_SECRET_KEY, stripeMode: (env.STRIPE_SECRET_KEY || '').startsWith('sk_live') ? 'live' : (env.STRIPE_SECRET_KEY ? 'test' : 'off'),
       webhook: !!env.STRIPE_WEBHOOK_SECRET, mail: mailEnabled(env), mailUser: env.SMTP_USER || (env.RESEND_API_KEY ? 'Resend' : ''), invoices: invoiceReady(settings), pending: pendingCount.n,
-      stripeAccount: env.STRIPE_ACCOUNT, stripeFromPanel: env.STRIPE_FROM_PANEL, passwordInCloudflare: !!env.ADMIN_PASSWORD });
+      stripeAccount: env.STRIPE_ACCOUNT, stripeFromPanel: env.STRIPE_FROM_PANEL, sumup: sumupOn(env), sumupAccount: env.SUMUP_ACCOUNT, sumupMerchant: env.SUMUP_MERCHANT, sumupFromPanel: env.SUMUP_FROM_PANEL, passwordInCloudflare: !!env.ADMIN_PASSWORD });
   }
 
   // Calendario detallado para el panel

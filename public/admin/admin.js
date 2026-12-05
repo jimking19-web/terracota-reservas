@@ -306,7 +306,7 @@ async function openBooking(id, cache) {
     <p><span class="tag t-${b.status}">${STATUS[b.status]}</span> <span class="tag t-${b.source}">${SOURCE[b.source]}</span> ${b.paid ? '<span class="tag t-confirmed">Cobrada</span>' : ''}</p>
     ${b.internal_note?.includes('CONFLICTO') ? `<div class="warn">${esc(b.internal_note)}</div>` : ''}
     <div class="kv"><span>Fechas</span><b>${fd(b.checkin, { weekday: 'short', day: 'numeric', month: 'long' })} → ${fd(b.checkout, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })} (${b.nights} noches)</b>
-      <span>Creada</span><span>${esc(b.created_at)} UTC</span>${b.stripe_payment ? `<span>Pago Stripe</span><a href="https://dashboard.stripe.com/payments/${esc(b.stripe_payment)}" target="_blank">${esc(b.stripe_payment)}</a>` : ''}
+      <span>Creada</span><span>${esc(b.created_at)} UTC</span>${b.stripe_payment ? `<span>Pago Stripe</span><a href="https://dashboard.stripe.com/payments/${esc(b.stripe_payment)}" target="_blank">${esc(b.stripe_payment)}</a>` : ''}${b.sumup_payment ? `<span>Pago SumUp</span><a href="https://me.sumup.com/sales/transactions" target="_blank">${esc(b.sumup_payment)}</a>` : b.pay_method === 'sumup' && b.status !== 'confirmed' ? '<span>Pago</span><span>SumUp (sin completar)</span>' : ''}
       ${b.promo_code ? `<span>Código</span><b>${esc(b.promo_code)}</b>` : ''}</div>
     ${isBlock ? '' : `<div class="lines">${lines.map(l => `<div class="r"><span>${esc(l.label)}</span><span>${eur(l.amount)}</span></div>`).join('')}<div class="r t"><span>Total</span><span>${eur(b.total)}</span></div></div>`}
     ${isBlock ? '' : depositBlock(b)}
@@ -328,6 +328,7 @@ async function openBooking(id, cache) {
       ${b.phone ? `<a class="btn" href="https://wa.me/${esc(b.phone.replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}" target="_blank">WhatsApp</a>` : ''}
     </div>
     ${b.stripe_payment && b.status === 'confirmed' ? '<p class="hint">Si cancelas una reserva pagada, haz el reembolso (total o parcial) desde Stripe con el enlace de arriba.</p>' : ''}
+    ${b.sumup_payment && b.status === 'confirmed' ? '<p class="hint">Pagada con SumUp: si cancelas, haz el reembolso desde la app SumUp Business (Ventas → busca el pago → Reembolsar).</p>' : ''}
   </div>`;
   const m = $('#modal');
   m.querySelector('[data-close]').onclick = () => m.close();
@@ -856,7 +857,34 @@ function renderPagos() {
     stripeForm('test');
   }
   $('#pwForm').hidden = S.passwordInCloudflare;
-  renderMail(); renderBilling();
+  renderSumup(); renderMail(); renderBilling();
+}
+function renderSumup() {
+  const c = $('#sumupCard');
+  if (S.sumup) {
+    c.innerHTML = `<div class="card-h"><h2>Pagos con SumUp (opcional)</h2></div>
+      <div class="stripe-ok">✓ Conectado a ${esc(S.sumupAccount || S.sumupMerchant)} · código ${esc(S.sumupMerchant)} · MODO REAL</div>
+      <p class="hint">En la web, al reservar, el huésped puede elegir pagar con Stripe o con SumUp. Las reservas con fianza solo se pueden pagar con Stripe (SumUp no guarda la tarjeta para retenerla). Los reembolsos de SumUp se hacen desde la app SumUp Business.</p>
+      ${S.sumupFromPanel ? '<div class="row-btns"><button class="btn danger-ghost" id="sumupOff">Desconectar SumUp</button></div>' : '<p class="hint">Configurado desde Cloudflare.</p>'}`;
+    $('#sumupOff') && ($('#sumupOff').onclick = async () => { if (confirm('¿Desconectar SumUp? En la web solo quedará el pago con Stripe.') && await act(api('/api/admin/sumup', 'DELETE'), 'SumUp desconectado')) { await refresh(); renderPagos(); } });
+    return;
+  }
+  c.innerHTML = `<div class="card-h"><h2>Pagos con SumUp (opcional)</h2></div>
+    <p class="hint" style="margin:0 0 12px">Añade SumUp como segunda forma de pago, junto a Stripe. Cobra un 1,95 % por pago online.</p>
+    <ol class="steps">
+      <li>Entra en <a href="https://me.sumup.com/settings/api-keys" target="_blank" rel="noopener">tu cuenta de SumUp → Ajustes → Claves de API</a> (en el ordenador).</li>
+      <li>Crea una clave nueva (ponle de nombre «Web Terracota») y cópiala: empieza por <b>sup_sk_</b>.</li>
+      <li>Pégala aquí abajo y pulsa <b>Conectar</b>. El código de comercio lo busco yo; si no lo encuentro, te lo pediré.</li>
+    </ol>
+    <div class="copy"><input id="sumupKey" placeholder="sup_sk_…" autocomplete="off" spellcheck="false"><button class="btn primary" id="sumupGo">Conectar</button></div>
+    <div class="copy" id="sumupMcBox" hidden style="margin-top:8px"><input id="sumupMc" placeholder="Código de comercio (p. ej. MC4XXXXX)" autocomplete="off" spellcheck="false"></div>`;
+  $('#sumupGo').onclick = async () => {
+    const btn = $('#sumupGo'); btn.disabled = true; btn.textContent = 'Conectando…';
+    const r = await api('/api/admin/sumup', 'POST', { key: $('#sumupKey').value, merchant: $('#sumupMc').value });
+    btn.disabled = false; btn.textContent = 'Conectar';
+    if (!r.ok) { if (/código de comercio/.test(r.error || '')) $('#sumupMcBox').hidden = false; return toast(r.error, true); }
+    toast('SumUp conectado'); await refresh(); renderPagos();
+  };
 }
 function stripeForm(mode) {
   const live = mode === 'live';

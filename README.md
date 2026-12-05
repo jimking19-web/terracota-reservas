@@ -26,8 +26,9 @@ La base de datos D1 `terracota-reservas` ya está creada y con las tablas (id en
 3. **Webhook de Stripe**: Stripe → Desarrolladores → Webhooks → Añadir endpoint
    `https://TU-DOMINIO/api/stripe/webhook` con los eventos `checkout.session.completed`,
    `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`.
-4. **Dominio** (opcional): Worker → Settings → Domains & Routes → Add custom domain.
-5. **Airbnb/Booking**: en el panel, pestaña «Airbnb / Booking», pega sus enlaces iCal de exportación y copia tu enlace en ambas plataformas.
+4. **SumUp** (opcional, segundo método de pago): panel → «Pagos y cuenta» → pega una clave de API `sup_sk_…` de SumUp. El aviso de pagos se configura solo en cada cobro (`/api/sumup/webhook`). No se ofrece en reservas con fianza.
+5. **Dominio** (opcional): Worker → Settings → Domains & Routes → Add custom domain.
+6. **Airbnb/Booking**: en el panel, pestaña «Airbnb / Booking», pega sus enlaces iCal de exportación y copia tu enlace en ambas plataformas.
 
 ## Cómo calcula el precio
 

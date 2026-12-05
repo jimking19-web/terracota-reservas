@@ -26,8 +26,8 @@ async function load(){
   if(!ref){$('#card').innerHTML='<p>Reserva no encontrada.</p><a class="btn btn-terra" href="/">Volver</a>';return}
   const r=await fetch('/api/booking/'+encodeURIComponent(ref)).then(r=>r.json());
   if(!r.ok){$('#card').innerHTML=`<p>${esc(r.error)}</p><a class="btn btn-terra" href="/">Volver</a>`;return}
-  // Al volver de Stripe el webhook puede tardar unos segundos
-  if(r.status==='pending'&&r.mode==='stripe'&&p.get('pago')==='ok'&&tries<8){tries++;$('#card').innerHTML='<div class="icon wait">⏳</div><h1 class="display small">Confirmando tu pago…</h1><p class="muted">Un momento, por favor.</p>';return setTimeout(load,2000)}
+  // Al volver de Stripe o SumUp el aviso puede tardar unos segundos
+  if(r.status==='pending'&&(r.mode==='stripe'||r.mode==='sumup')&&p.get('pago')==='ok'&&tries<8){tries++;$('#card').innerHTML='<div class="icon wait">⏳</div><h1 class="display small">Confirmando tu pago…</h1><p class="muted">Un momento, por favor.</p>';return setTimeout(load,2000)}
   const lines=r.lines.map(l=>`<div class="row"><span>${esc(l.label)}</span><span>${eur(l.amount)}</span></div>`).join('')+`<div class="row t"><span>Total</span><span>${eur(r.total)}</span></div>`;
   const info=`<div class="box"><div class="row"><span>Alojamiento</span><b>${esc(r.unit)}</b></div><div class="row"><span>Entrada</span><b>${fd(r.checkin)}</b></div><div class="row"><span>Salida</span><b>${fd(r.checkout)}</b></div><div class="row"><span>Huéspedes</span><b>${r.guests}</b></div>${lines}</div>`;
   let head;
