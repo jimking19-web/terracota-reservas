@@ -872,7 +872,7 @@ function renderSumup() {
   c.innerHTML = `<div class="card-h"><h2>Pagos con SumUp (opcional)</h2></div>
     <p class="hint" style="margin:0 0 12px">Añade SumUp como segunda forma de pago, junto a Stripe. Cobra un 1,95 % por pago online.</p>
     <ol class="steps">
-      <li>Entra en <a href="https://me.sumup.com/settings/api-keys" target="_blank" rel="noopener">tu cuenta de SumUp → Ajustes → Claves de API</a> (en el ordenador).</li>
+      <li>En el ordenador (no en la app), entra en <a href="https://me.sumup.com" target="_blank" rel="noopener">me.sumup.com</a> → tu perfil → <b>Ajustes</b> → <b>Para desarrolladores</b> → <b>Herramientas</b> → <b>Claves de API</b>. Ojo: «API de nube» no es, eso es para el datáfono Solo.</li>
       <li>Crea una clave nueva (ponle de nombre «Web Terracota») y cópiala: empieza por <b>sup_sk_</b>.</li>
       <li>Pégala aquí abajo y pulsa <b>Conectar</b>. El código de comercio lo busco yo; si no lo encuentro, te lo pediré.</li>
     </ol>
