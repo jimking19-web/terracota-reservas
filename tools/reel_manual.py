@@ -45,7 +45,7 @@ def main(spec_path, out):
     d.text((W // 2, 900), f"Capítulo {spec['numero']}", font=serif, fill=PAPER, anchor='mm')
     d.text((W // 2, 1000), spec['titulo'], font=serif, fill=PAPER, anchor='mm')
     card.save(f'{tmp}/portada.png')
-    run(['ffmpeg', '-y', '-loop', '1', '-t', '2.2', '-i', f'{tmp}/portada.png', '-vf', 'fade=in:st=0:d=0.3,fade=out:st=1.9:d=0.3,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c00.mp4'])
+    run(['ffmpeg', '-y', '-loop', '1', '-t', '2.2', '-i', f'{tmp}/portada.png', '-vf', 'fade=out:st=1.9:d=0.3,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c00.mp4'])
     clips.append(f'{tmp}/c00.mp4')
     for i, paso in enumerate(spec['pasos'], 1):
         src = f"{tmp}/f{i}.jpg"
