@@ -1,12 +1,43 @@
-{"estilo": "marco", "musica": "campanas",
- "portada": ["REGALO DE NAVIDAD Y REYES", "Regala una noche", "en Terracota"],
+{
+ "estilo": "marco",
+ "musica": "campanas",
+ "portada": [
+  "REGALO DE NAVIDAD Y REYES",
+  "Regala una noche",
+  "en Terracota"
+ ],
  "etiqueta": "EL VALE REGALO",
  "pasos": [
-  {"imagen": "tools/reels/vale-ejemplo.png", "texto": "Un regalo que\nno ocupa sitio."},
-  {"foto": 144, "texto": "Una noche con\nalberca y cascada."},
-  {"foto": 120, "texto": "Chimenea con\nla leña lista."},
-  {"foto": 107, "texto": "Bañera para dos\ny vino de bienvenida."},
-  {"imagen": "tools/reels/vale-ejemplo.png", "texto": "Llega al momento\npor email."},
-  {"foto": 109, "texto": "Lo usan cuando quieran,\ndurante un año."}
+  {
+   "imagen": "tools/reels/vale-ejemplo.png",
+   "texto": "Un regalo que\nno ocupa sitio."
+  },
+  {
+   "foto": 144,
+   "texto": "Una noche con\nalberca y cascada."
+  },
+  {
+   "foto": 120,
+   "texto": "Chimenea con\nla leña lista."
+  },
+  {
+   "foto": 107,
+   "texto": "Bañera para dos,\nvino y velas."
+  },
+  {
+   "imagen": "tools/reels/vale-ejemplo.png",
+   "texto": "Llega al momento\npor email."
+  },
+  {
+   "foto": 109,
+   "texto": "Lo usan cuando quieran,\ndurante un año."
+  }
  ],
- "cierre": ["Regala una noche", "1 noche 200 € · 2 noches 375 €", "CÓMPRALO ANTES DEL 5 DE ENERO", "vales en el enlace de la bio"]}
+ "cierre": [
+  "Regala una noche",
+  "1 noche 200 € · 2 noches 325 €",
+  "VINO, VELAS Y LEÑA INCLUIDOS",
+  "CÓMPRALO ANTES DEL 5 DE ENERO",
+  "vales en el enlace de la bio"
+ ]
+}
