@@ -69,6 +69,16 @@ function fillSettings(s) {
     $('#topbar').onclick = e => { e.preventDefault(); $('#ofertas').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#newsForm input[name=email]').focus({ preventScroll: true }), 600); track('contacto', 'barra descuento'); };
   }
   fillGiftCard(s);
+  // Campaña de Navidad y Reyes: hasta el 6 de enero la barra de arriba anuncia el vale regalo para la pareja
+  const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+  if (hoy <= '2027-01-06' && !$('#regalo').hidden) {
+    const desde = eur(Math.round(Number(String(s.voucher_price || '0').replace(',', '.')) * 100), 0);
+    $('#topbarText').innerHTML = `🎄 Regala una noche en pareja<span class="tb-long"> por Navidad o Reyes · vales desde ${esc(desde)}</span>`;
+    $('#topbar').querySelector('b').textContent = 'Ver vales →';
+    $('#topbar').href = '#regalo';
+    $('#topbar').hidden = false; document.body.classList.add('has-topbar');
+    $('#topbar').onclick = e => { e.preventDefault(); $('#regalo').scrollIntoView({ behavior: 'smooth' }); track('contacto', 'barra vale regalo'); };
+  }
   const giftN = parseInt(s.gift_min_nights || '0', 10);
   if (giftN > 0 && s.gift_text) {
     $('#gift').hidden = false;
