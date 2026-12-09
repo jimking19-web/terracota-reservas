@@ -309,6 +309,8 @@ function fillGiftCard(s) {
   for (const l of String(s.voucher_prices ?? '').split('\n')) { const [n, p] = l.split('|').map(x => x.trim()); const ni = parseInt(n, 10), pc = Math.round(Number(String(p || '').replace(',', '.')) * 100); if (ni > 0 && pc > 0) gc.prices.set(ni, pc); }
   if (!(gc.price > 0)) return;
   $('#regalo').hidden = false;
+  // Enlace directo a /#regalo (p. ej. desde Instagram): la sección aparece tras cargar, así que bajamos a mano
+  if (location.hash === '#regalo') setTimeout(() => $('#regalo').scrollIntoView({ block: 'start' }), 400);
   const months = parseInt(s.voucher_months || '12', 10) || 12;
   $('#gcPoints').innerHTML = [`${eur(gc.price, 0)} por noche${s.voucher_includes ? ' · ' + s.voucher_includes.toLowerCase() : ''}`, 'Sin fecha: lo usan cuando quieran', `Válido durante ${months === 12 ? 'un año' : months + ' meses'}`, 'Lo recibes al momento por email, listo para imprimir']
     .map(x => `<li>${esc(x)}</li>`).join('');
