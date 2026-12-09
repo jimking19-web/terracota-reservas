@@ -1,0 +1,43 @@
+{
+ "tono": 1,
+ "portada": [
+  "OFERTA ENERO Y FEBRERO",
+  "3 noches",
+  "al precio de 2"
+ ],
+ "etiqueta": "PLAN DE DOMINGO A JUEVES",
+ "pasos": [
+  {
+   "foto": 135,
+   "texto": "Llega un domingo.\nBullas está en calma."
+  },
+  {
+   "foto": 120,
+   "texto": "Lunes: chimenea\ny nada más."
+  },
+  {
+   "foto": 107,
+   "texto": "Martes: bañera.\nY otra vez bañera."
+  },
+  {
+   "foto": 128,
+   "texto": "Miércoles: café\nlargo y sin reloj."
+  },
+  {
+   "foto": 129,
+   "texto": "La tercera noche\nno la pagas."
+  },
+  {
+   "foto": 109,
+   "texto": "Y te vas a casa\ncon ganas de volver."
+  }
+ ],
+ "cierre": [
+  "3 noches al precio de 2",
+  "código ENTRESEMANA",
+  "DE DOMINGO A JUEVES · 7 ENE–28 FEB",
+  "reserva directa en la bio"
+ ],
+ "estilo": "postal",
+ "musica": "guitarra"
+}

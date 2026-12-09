@@ -1,76 +1,239 @@
 #!/usr/bin/env python3
-"""Reel vertical de promoción de Terracota Suites (vales regalo, ofertas…), con el mismo estilo
-que la serie «Manual para no hacer nada» pero con portada, etiqueta y cierre libres.
+"""Reels verticales de Terracota Suites (1080×1920) con varios diseños y músicas, para ir alternando.
 
-Uso: python3 reel_promo.py promo.json salida.mp4
-promo.json = {
-  "tono": 3,                                   # cambia ligeramente la música (entero)
-  "portada": ["UN REGALO QUE NO SE ENVUELVE", "Regala una noche", "en Terracota"],
-  "etiqueta": "IDEA REGALO",                   # texto pequeño encima de cada paso
-  "pasos": [{"foto": 103, "texto": "Frase corta.\\nSegunda línea."}, ...],
-  "cierre": ["Regala una noche", "1 noche 200 € · 2 noches 375 €", "llega al momento por email", "enlace en la bio"]
+Uso: python3 reel_promo.py reel.json salida.mp4
+reel.json = {
+  "estilo": "terracota" | "postal" | "marco",
+  "musica": "calma" | "campanas" | "guitarra" | "piano",
+  "portada": ["TEXTO PEQUEÑO", "Línea grande", "Otra línea grande"],
+  "etiqueta": "TEXTO PEQUEÑO SOBRE CADA PASO ({i} = número de paso)",
+  "pasos": [{"foto": 103, "texto": "Frase corta.\\nSegunda línea."},          # foto de la web (/foto/<id>)
+            {"imagen": "/ruta/vale.png", "texto": "…"}],                     # o una imagen propia (p. ej. el vale)
+  "cierre": ["Línea grande", "línea", "LÍNEA EN NEGRITA", "…"]
 }
-Primera línea de portada en versalitas; las dos siguientes en cursiva grande. En el cierre, la primera
-línea va en cursiva grande y el resto en letra de máquina. Música suave generada (sin derechos).
+Diseños:
+  terracota · portada y cierre en barro; foto a sangre con tarjeta crema ARRIBA.
+  postal    · portada y cierre oscuros; foto a sangre con degradado y texto grande blanco arriba.
+  marco     · fondo crema; foto enmarcada (tipo polaroid) y el texto debajo, dentro del marco.
+Todo el texto queda en la zona segura (y 300–1300, x 90–940): no lo tapan los botones ni el pie de
+Instagram y no se corta en la cuadrícula del perfil. Al subirlo, elige SIEMPRE el formato «Original».
+Música generada aquí mismo (sin derechos). Resultado < 3,8 MB.
 """
-import json, os, subprocess, sys, tempfile
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from reel_manual import W, H, D, TERRA, PAPER, INK, WEB, MONO, MONOB, SERIF, font, run, cover
-from PIL import Image, ImageDraw
+import json, os, subprocess, sys, tempfile, wave
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+WEB = 'https://terracota-reservas.podium-cloud.workers.dev'
+W, H, D, FPS = 1080, 1920, 3.0, 30
+TERRA, PAPER, INK, NIGHT = (168, 74, 46), (244, 236, 222), (40, 32, 28), (33, 27, 24)
+F = {
+    'mono': ['/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf', '/System/Library/Fonts/Courier.ttc'],
+    'monob': ['/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf', '/System/Library/Fonts/Courier.ttc'],
+    'serif': ['/usr/share/fonts/truetype/google-fonts/Lora-Italic-Variable.ttf', '/System/Library/Fonts/Supplemental/Georgia Italic.ttf'],
+    'serifr': ['/usr/share/fonts/truetype/google-fonts/Lora-Variable.ttf', '/System/Library/Fonts/Supplemental/Georgia.ttf'],
+    'sans': ['/usr/share/fonts/truetype/google-fonts/Poppins-Light.ttf', '/System/Library/Fonts/Helvetica.ttc'],
+    'sansb': ['/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf', '/System/Library/Fonts/Helvetica.ttc'],
+}
+
+
+def font(kind, size):
+    for c in F[kind]:
+        if os.path.exists(c):
+            return ImageFont.truetype(c, size)
+    return ImageFont.load_default()
+
+
+def run(cmd):
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def load(paso, tmp, i):
+    if paso.get('imagen'):
+        return Image.open(paso['imagen']).convert('RGB')
+    src = f'{tmp}/f{i}.jpg'
+    run(['curl', '-sfL', '-A', 'Mozilla/5.0 (Terracota reel)', '-o', src, f"{WEB}/foto/{paso['foto']}"])
+    return Image.open(src).convert('RGB')
+
+
+def fill(im, tw, th):
+    w, h = im.size; s = max(tw / w, th / h)
+    im = im.resize((int(w * s) + 1, int(h * s) + 1), Image.LANCZOS); w, h = im.size
+    return im.crop(((w - tw) // 2, (h - th) // 2, (w - tw) // 2 + tw, (h - th) // 2 + th))
+
+
+def fit(im, tw, th):
+    w, h = im.size; s = min(tw / w, th / h)
+    return im.resize((int(w * s), int(h * s)), Image.LANCZOS)
+
+
+def text_block(d, x, y, lines, fnt, fill_, spacing, anchor='la'):
+    for j, l in enumerate(lines):
+        d.text((x, y + j * spacing), l, font=fnt, fill=fill_, anchor=anchor)
+
+
+# ---------- tarjetas de portada y cierre ----------
+def card(style, lines, closing=False):
+    bg, fg, accent = {'terracota': (TERRA, PAPER, PAPER), 'postal': (NIGHT, PAPER, (214, 150, 110)), 'marco': (PAPER, INK, TERRA)}[style]
+    im = Image.new('RGB', (W, H), bg); d = ImageDraw.Draw(im)
+    if style == 'marco':
+        d.rectangle((70, 330, W - 70, 1290), outline=TERRA, width=4)
+        d.rectangle((90, 350, W - 90, 1270), outline=TERRA, width=1)
+    if style == 'postal':
+        d.line((W // 2 - 60, 560, W // 2 + 60, 560), fill=accent, width=3)
+    if not closing:
+        small, big = lines[0], lines[1:]
+        d.text((W // 2, 640), small, font=font('monob' if style != 'postal' else 'sansb', 36), fill=accent, anchor='mm')
+        for j, l in enumerate(big):
+            d.text((W // 2, 790 + j * 110), l, font=font('serif', 80), fill=fg, anchor='mm')
+    else:
+        d.text((W // 2, 640), lines[0], font=font('serif', 70), fill=fg, anchor='mm')
+        for j, l in enumerate(lines[1:]):
+            f = font('mono', 44) if j == 0 else font('monob' if style != 'postal' else 'sansb', 34)
+            d.text((W // 2, 780 + j * 78), l, font=f, fill=fg if j == 0 else accent, anchor='mm')
+    return im
+
+
+# ---------- pasos ----------
+def step_frames(style, img, label, texto):
+    """Devuelve (fondo, capa_de_texto, zoom): el fondo se anima con un zoom lento, el texto entra con fundido."""
+    lines = texto.split('\n')
+    ov = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
+    if style == 'terracota':
+        bg = fill(img, int(W * 1.12), int(H * 1.12))
+        y0 = 330; y1 = y0 + 150 + len(lines) * 64
+        d.rectangle((90, y0, 940, y1), fill=PAPER + (238,))
+        d.text((135, y0 + 45), label, font=font('monob', 34), fill=TERRA)
+        text_block(d, 135, y0 + 118, lines, font('mono', 46), INK, 64)
+        return bg, ov, True
+    if style == 'postal':
+        bg = fill(img, int(W * 1.12), int(H * 1.12))
+        grad = Image.new('L', (1, H)); grad.putdata([int(max(0, 200 * (1 - y / 1100))) for y in range(H)])
+        shade = Image.new('RGBA', (W, H), (20, 14, 10, 0)); shade.putalpha(grad.resize((W, H)))
+        ov = Image.alpha_composite(ov, shade); d = ImageDraw.Draw(ov)
+        d.text((110, 360), label, font=font('sansb', 32), fill=(240, 200, 170))
+        text_block(d, 110, 430, lines, font('serif', 76), (255, 250, 244), 100)
+        return bg, ov, True
+    # marco: fondo crema fijo, foto enmarcada, texto bajo la foto (todo dentro de la zona segura)
+    base = Image.new('RGB', (W, H), PAPER)
+    px0, py0, pw, ph = 120, 300, 840, 760
+    pic = fit(img, pw, ph) if img.width > img.height * 1.05 else fill(img, pw, ph)
+    frame = Image.new('RGB', (pw + 40, ph + 40), (255, 252, 246))
+    frame.paste(pic, (20 + (pw - pic.width) // 2, 20 + (ph - pic.height) // 2))
+    sh = Image.new('RGBA', (pw + 80, ph + 80), (0, 0, 0, 0)); ImageDraw.Draw(sh).rectangle((30, 40, pw + 50, ph + 60), fill=(0, 0, 0, 70))
+    sh = sh.filter(ImageFilter.GaussianBlur(14))
+    base.paste(sh, (px0 - 40, py0 - 30), sh); base.paste(frame, (px0 - 20, py0 - 20))
+    d.text((W // 2, 1125), label, font=font('monob', 30), fill=TERRA, anchor='mm')
+    for j, l in enumerate(lines):
+        d.text((W // 2, 1195 + j * 70), l, font=font('serif', 56), fill=INK, anchor='mm')
+    return base, ov, False
+
+
+# ---------- música ----------
+SR = 44100
+NOTE = lambda n: 440.0 * 2 ** ((n - 69) / 12)
+
+
+def voice(kind, f, dur):
+    t = np.arange(int(SR * dur)) / SR
+    if kind == 'pad':
+        env = np.minimum(1, t / 0.6) * np.minimum(1, (dur - t) / 0.6).clip(0)
+        return env * (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(2 * np.pi * 2 * f * t))
+    if kind == 'bell':
+        env = np.exp(-3.2 * t)
+        return env * (np.sin(2 * np.pi * f * t) + 0.45 * np.sin(2 * np.pi * 2.76 * f * t) * np.exp(-4 * t) + 0.25 * np.sin(2 * np.pi * 5.4 * f * t) * np.exp(-7 * t))
+    if kind == 'pluck':
+        env = np.exp(-4.5 * t) * np.minimum(1, t / 0.004)
+        return env * sum(np.sin(2 * np.pi * k * f * t) / k ** 1.4 for k in range(1, 7))
+    if kind == 'piano':
+        env = np.exp(-2.2 * t) * np.minimum(1, t / 0.008)
+        return env * (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-1.5 * t) + 0.2 * np.sin(2 * np.pi * 3 * f * t) * np.exp(-3 * t))
+    raise ValueError(kind)
+
+
+def add(buf, sig, at):
+    i = int(at * SR); j = min(len(buf), i + len(sig))
+    if i < len(buf): buf[i:j] += sig[:j - i]
+
+
+def music(preset, dur, path):
+    buf = np.zeros(int(SR * (dur + 2)))
+    if preset == 'calma':        # acordes largos La m – Fa – Do – Sol
+        prog, beat = [[57, 60, 64], [53, 57, 60], [48, 55, 64], [55, 59, 62]], 3.75
+        k = 0; t = 0.0
+        while t < dur:
+            for n in prog[k % 4]: add(buf, 0.12 * voice('pad', NOTE(n), beat + 0.5), t)
+            add(buf, 0.05 * voice('bell', NOTE(prog[k % 4][2] + 12), 2.5), t + beat / 2); t += beat; k += 1
+    elif preset == 'campanas':   # arpegios de celesta en Do mayor, alegres (Navidad)
+        prog, step = [[60, 64, 67, 72], [57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67]], 0.3
+        t = 0.0; k = 0
+        while t < dur:
+            ch = prog[(k // 8) % 4]; n = ch[[0, 1, 2, 3, 2, 1, 2, 3][k % 8]] + 12
+            add(buf, 0.16 * voice('bell', NOTE(n), 2.0), t)
+            if k % 8 == 0:
+                for b in ch[:3]: add(buf, 0.07 * voice('pad', NOTE(b - 12), 2.6), t)
+            t += step; k += 1
+    elif preset == 'guitarra':   # punteo cálido en Re mayor
+        prog, step = [[50, 57, 62, 66], [47, 54, 59, 62], [43, 50, 55, 59], [45, 52, 57, 61]], 0.36
+        t = 0.0; k = 0
+        while t < dur:
+            ch = prog[(k // 8) % 4]; n = ch[[0, 2, 1, 3, 2, 1, 3, 2][k % 8]]
+            add(buf, 0.14 * voice('pluck', NOTE(n), 1.6), t); t += step; k += 1
+    elif preset == 'piano':      # piano lento en Fa mayor con melodía sencilla
+        prog = [[53, 57, 60], [50, 53, 57], [46, 50, 53], [48, 52, 55]]
+        mel = [72, 69, 70, 67, 69, 65, 67, 64]
+        t = 0.0; k = 0
+        while t < dur:
+            for n in prog[k % 4]: add(buf, 0.09 * voice('piano', NOTE(n), 3.2), t)
+            add(buf, 0.11 * voice('piano', NOTE(mel[(2 * k) % 8]), 2.0), t + 0.05)
+            add(buf, 0.10 * voice('piano', NOTE(mel[(2 * k + 1) % 8]), 2.0), t + 1.5)
+            t += 3.0; k += 1
+    else:
+        raise ValueError(f'música desconocida: {preset}')
+    # eco suave y fundidos
+    echo = np.zeros_like(buf); dly = int(0.24 * SR); echo[dly:] = buf[:-dly] * 0.3
+    buf = (buf + echo)[:int(SR * dur)]
+    fade = int(SR * 1.5); buf[:int(SR * 0.6)] *= np.linspace(0, 1, int(SR * 0.6)); buf[-fade:] *= np.linspace(1, 0, fade)
+    buf = buf / (np.abs(buf).max() + 1e-9) * 0.6
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((buf * 32767).astype(np.int16).tobytes())
+
+
+# ---------- montaje ----------
+def still(png, secs, out, fade_in=False, fade_out=False):
+    vf = []
+    if fade_in: vf.append('fade=in:st=0:d=0.4')
+    if fade_out: vf.append(f'fade=out:st={secs - 0.3}:d=0.3')
+    vf.append('format=yuv420p')
+    run(['ffmpeg', '-y', '-loop', '1', '-t', str(secs), '-i', png, '-vf', ','.join(vf), '-r', str(FPS), '-c:v', 'libx264', '-crf', '27', out])
 
 
 def main(spec_path, out):
     spec = json.load(open(spec_path, encoding='utf-8'))
-    tmp = tempfile.mkdtemp()
-    mono, monob, serif = font(MONO, 46), font(MONOB, 36), font(SERIF, 70)
-    clips = []
-    card = Image.new('RGB', (W, H), TERRA); d = ImageDraw.Draw(card)
-    p = spec['portada']
-    d.text((W // 2, 760), p[0], font=monob, fill=PAPER, anchor='mm')
-    for j, line in enumerate(p[1:]):
-        d.text((W // 2, 900 + j * 100), line, font=serif, fill=PAPER, anchor='mm')
-    card.save(f'{tmp}/portada.png')
-    run(['ffmpeg', '-y', '-loop', '1', '-t', '2.4', '-i', f'{tmp}/portada.png', '-vf', 'fade=out:st=2.1:d=0.3,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c00.mp4'])
-    clips.append(f'{tmp}/c00.mp4')
+    style = spec.get('estilo', 'terracota'); preset = spec.get('musica', 'calma')
+    assert style in ('terracota', 'postal', 'marco'), style
+    tmp = tempfile.mkdtemp(); clips = []
+    card(style, spec['portada']).save(f'{tmp}/portada.png'); still(f'{tmp}/portada.png', 2.4, f'{tmp}/c00.mp4', fade_out=True); clips.append(f'{tmp}/c00.mp4')
     for i, paso in enumerate(spec['pasos'], 1):
-        src = f'{tmp}/f{i}.jpg'
-        run(['curl', '-sfL', '-A', 'Mozilla/5.0 (Terracota reel)', '-o', src, f"{WEB}/foto/{paso['foto']}"])
-        cover(src).save(f'{tmp}/bg{i}.png')
-        ov = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
-        lines = paso['texto'].count('\n') + 1
-        y0 = 1330; y1 = y0 + 150 + lines * 64
-        d.rectangle((90, y0, 990, y1), fill=PAPER + (236,))
-        d.text((140, y0 + 45), spec.get('etiqueta', 'TERRACOTA SUITES'), font=monob, fill=TERRA)
-        d.multiline_text((140, y0 + 120), paso['texto'], font=mono, fill=INK, spacing=18)
-        ov.save(f'{tmp}/ov{i}.png')
-        zoom = "1+0.0009*on" if i % 2 else "1.12-0.0009*on"
+        label = spec.get('etiqueta', 'TERRACOTA SUITES').replace('{i}', str(i))
+        bg, ov, moving = step_frames(style, load(paso, tmp, i), label, paso['texto'])
+        bg.save(f'{tmp}/bg{i}.png'); ov.save(f'{tmp}/ov{i}.png')
+        zoom = ("1+0.0009*on" if i % 2 else "1.12-0.0009*on") if moving else "1"
+        scale = f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}" if moving else f"fps={FPS}"
         run(['ffmpeg', '-y', '-loop', '1', '-t', str(D), '-i', f'{tmp}/bg{i}.png', '-loop', '1', '-t', str(D), '-i', f'{tmp}/ov{i}.png',
-             '-filter_complex', f"[0]zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps=30,format=yuv420p[b];[1]format=rgba,fade=in:st=0.35:d=0.4:alpha=1[o];[b][o]overlay=0:0,fade=in:st=0:d=0.25,fade=out:st={D-0.25}:d=0.25",
-             '-t', str(D), '-r', '30', '-c:v', 'libx264', '-crf', '28', '-pix_fmt', 'yuv420p', f'{tmp}/c{i:02d}.mp4'])
+             '-filter_complex', f"[0]{scale},format=yuv420p[b];[1]format=rgba,fade=in:st=0.35:d=0.4:alpha=1[o];[b][o]overlay=0:0,fade=in:st=0:d=0.25,fade=out:st={D-0.25}:d=0.25",
+             '-t', str(D), '-r', str(FPS), '-c:v', 'libx264', '-crf', '27', '-pix_fmt', 'yuv420p', f'{tmp}/c{i:02d}.mp4'])
         clips.append(f'{tmp}/c{i:02d}.mp4')
-    fin = Image.new('RGB', (W, H), TERRA); d = ImageDraw.Draw(fin)
-    c = spec['cierre']
-    d.text((W // 2, 740), c[0], font=serif, fill=PAPER, anchor='mm')
-    for j, line in enumerate(c[1:]):
-        d.text((W // 2, 870 + j * 80), line, font=mono if j == 0 else monob, fill=PAPER, anchor='mm')
-    fin.save(f'{tmp}/fin.png')
-    run(['ffmpeg', '-y', '-loop', '1', '-t', '3.4', '-i', f'{tmp}/fin.png', '-vf', 'fade=in:st=0:d=0.4,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c99.mp4'])
-    clips.append(f'{tmp}/c99.mp4')
-    open(f'{tmp}/list.txt', 'w').write(''.join(f"file '{x}'\n" for x in clips))
+    card(style, spec['cierre'], closing=True).save(f'{tmp}/fin.png'); still(f'{tmp}/fin.png', 3.4, f'{tmp}/c99.mp4', fade_in=True); clips.append(f'{tmp}/c99.mp4')
+    open(f'{tmp}/list.txt', 'w').write(''.join(f"file '{c}'\n" for c in clips))
     run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{tmp}/list.txt', '-c', 'copy', f'{tmp}/v.mp4'])
     dur = 2.4 + D * len(spec['pasos']) + 3.4
-    k = 2 ** ((int(spec.get('tono', 0)) % 5 - 2) / 12)
-    ch = [(220, 261.6, 329.6), (174.6, 220, 261.6), (130.8, 196, 329.6), (196, 246.9, 293.7)]
-    parts = [f"0.06*(sin(2*PI*{a*k:.1f}*t)+sin(2*PI*{b*k:.1f}*t)+sin(2*PI*{cc*k:.1f}*t))*eq(mod(floor(t/3.75),4),{j})" for j, (a, b, cc) in enumerate(ch)]
-    expr = '+'.join(parts) + f"+0.03*sin(2*PI*{880*k:.1f}*t)*exp(-6*mod(t,0.9375))"
-    run(['ffmpeg', '-y', '-f', 'lavfi', '-i', f"aevalsrc='{expr}':s=44100", '-t', f'{dur:.2f}',
-         '-af', f'lowpass=f=1800,aecho=0.8:0.7:180|360:0.35|0.2,afade=in:st=0:d=1,afade=out:st={dur-1.5:.2f}:d=1.5,volume=1.6', f'{tmp}/a.wav'])
+    music(preset, dur, f'{tmp}/a.wav')
     run(['ffmpeg', '-y', '-i', f'{tmp}/v.mp4', '-i', f'{tmp}/a.wav', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', out])
     if os.path.getsize(out) > 3_800_000:
         small = out.replace('.mp4', '-ligero.mp4')
         run(['ffmpeg', '-y', '-i', out, '-c:v', 'libx264', '-crf', '32', '-c:a', 'copy', '-movflags', '+faststart', small])
         os.replace(small, out)
-    print(out, os.path.getsize(out), 'bytes', f'{dur:.1f}s')
+    print(out, os.path.getsize(out), 'bytes', f'{dur:.1f}s', style, preset)
 
 
 if __name__ == '__main__':
