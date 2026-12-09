@@ -11,7 +11,7 @@ const fd = (s, o = { day: 'numeric', month: 'short' }) => new Date(s + 'T00:00:0
 const DOW = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const STATUS = { confirmed: 'Confirmada', pending: 'Pendiente', cancelled: 'Cancelada', expired: 'Caducada' };
-const SOURCE = { web: 'Web', manual: 'Manual', bloqueo: 'Bloqueo' };
+const SOURCE = { web: 'Web', manual: 'Manual', bloqueo: 'Bloqueo', oferta: 'Oferta' };
 
 let S = null;           // estado del servidor
 let unitId = Number(localStorage.getItem('ts_unit') || 1);
@@ -309,6 +309,7 @@ async function openBooking(id, cache) {
       <span>Creada</span><span>${esc(b.created_at)} UTC</span>${b.stripe_payment ? `<span>Pago Stripe</span><a href="https://dashboard.stripe.com/payments/${esc(b.stripe_payment)}" target="_blank">${esc(b.stripe_payment)}</a>` : ''}${b.sumup_payment ? `<span>Pago SumUp</span><a href="https://me.sumup.com/sales/transactions" target="_blank">${esc(b.sumup_payment)}</a>` : b.pay_method === 'sumup' && b.status !== 'confirmed' ? '<span>Pago</span><span>SumUp (sin completar)</span>' : ''}
       ${b.promo_code ? `<span>Código</span><b>${esc(b.promo_code)}</b>` : ''}</div>
     ${isBlock ? '' : `<div class="lines">${lines.map(l => `<div class="r"><span>${esc(l.label)}</span><span>${eur(l.amount)}</span></div>`).join('')}<div class="r t"><span>Total</span><span>${eur(b.total)}</span></div></div>`}
+    ${isBlock || b.status === 'confirmed' ? '' : payLinkBlock(b)}
     ${isBlock ? '' : depositBlock(b)}
     <form id="bEdit" class="fgrid" style="grid-template-columns:1fr 1fr">
       <label class="span2">Nombre<input name="name" value="${esc(b.name)}"></label>
@@ -344,7 +345,7 @@ async function openBooking(id, cache) {
     if (!r.ok) return toast(r.error, true);
     toast(r.mailed ? 'Reserva confirmada y email enviado' : r.mailError ? 'Confirmada, pero el email falló: ' + r.mailError : 'Reserva confirmada', !!r.mailError); after();
   });
-  bindDeposit(b, after);
+  bindDeposit(b, after); bindPayLink(b);
   $('#bMail') && ($('#bMail').onclick = async () => { const bt = $('#bMail'); bt.disabled = true; bt.textContent = 'Enviando…'; if (await act(api(`/api/admin/bookings/${b.id}/email`, 'POST'), 'Email enviado a ' + b.email)) after(); else { bt.disabled = false; bt.textContent = 'Reenviar confirmación'; } });
   $('#bInvoice') && ($('#bInvoice').onclick = async () => { const w = window.open('', '_blank'); const r = await api(`/api/admin/bookings/${b.id}/invoice`, 'POST'); if (!r.ok) { w && w.close(); return toast(r.error, true); } if (w) w.location = r.url; else location.href = r.url; });
   $('#bCancel') && ($('#bCancel').onclick = async () => { if (!confirm(isBlock ? '¿Quitar este bloqueo?' : '¿Cancelar esta reserva? Las fechas quedarán libres.')) return; if (await act(api(`/api/admin/bookings/${b.id}`, 'PATCH', { status: 'cancelled' }), isBlock ? 'Bloqueo quitado' : 'Reserva cancelada')) after(); });
@@ -361,7 +362,10 @@ function bookingForm({ checkin = '', checkout = '' }) {
     <label>Teléfono<input name="phone"></label><label>Email<input name="email" type="email"></label>
     <label>Huéspedes<input name="guests" type="number" min="1" value="2"></label>
     <label>Total € (vacío = precio de tarifa)<input name="total" inputmode="decimal" placeholder=""></label>
-    <label class="chk"><input type="checkbox" name="paid"> Ya cobrada</label>
+    <label class="chk span2"><input type="checkbox" name="pay_link"> <span><b>Oferta con enlace de pago</b> · el cliente paga con tarjeta desde un enlace y la reserva se confirma sola</span></label>
+    <label class="offerOnly" hidden style="display:none">Validez de la oferta (horas)<input name="hours" type="number" min="1" max="336" value="48"></label>
+    <p class="hint span2 offerOnly" hidden style="margin:0;display:none">Mientras no pague, las fechas quedan apartadas (también en Airbnb y Booking). Si no paga a tiempo, se liberan solas. Pon el precio pactado en «Total €» y el email del cliente.</p>
+    <label class="chk notOffer"><input type="checkbox" name="paid"> Ya cobrada</label>
     <label class="span2">Nota interna<textarea name="internal_note" rows="2"></textarea></label>
   </form>
   <div id="nbQuote"></div>
@@ -375,15 +379,45 @@ function bookingForm({ checkin = '', checkout = '' }) {
     f.total.placeholder = q.ok ? toEuros(q.total) : '';
   };
   f.checkin.onchange = f.checkout.onchange = f.guests.onchange = preview; preview();
+  const offerToggle = () => { const on = f.pay_link.checked; $$('#nb .offerOnly').forEach(x => { x.hidden = !on; x.style.display = on ? '' : 'none'; }); $$('#nb .notOffer').forEach(x => { x.style.setProperty('display', on ? 'none' : 'flex', 'important'); }); f.email.required = on; $('#nbSave').textContent = on ? 'Crear oferta y enlace de pago' : 'Crear reserva'; };
+  f.pay_link.onchange = offerToggle;
   $('#nbSave').onclick = async () => {
     if (!f.reportValidity()) return;
-    const d = Object.fromEntries(new FormData(f).entries()); d.paid = !!f.paid.checked; d.unit_id = unitId; d.source = 'manual';
+    const d = Object.fromEntries(new FormData(f).entries()); d.pay_link = !!f.pay_link.checked; d.paid = !d.pay_link && !!f.paid.checked; d.unit_id = unitId; d.source = 'manual';
     let r = await api('/api/admin/bookings', 'POST', d);
     if (!r.ok && /no está disponible/.test(r.error || '') && confirm('Hay noches ocupadas en esas fechas. ¿Crear la reserva igualmente?')) r = await api('/api/admin/bookings', 'POST', { ...d, force: true });
     if (!r.ok) return toast(r.error, true);
+    if (r.pay_link) { refresh().then(() => go(currentTab)); return showPayLink({ ref: r.ref, name: d.name, phone: d.phone, email: d.email, checkin: d.checkin, checkout: d.checkout, expires_at: r.expires_at, pay_link: r.pay_link }); }
     toast('Reserva creada ' + r.ref); m.close(); refresh().then(() => go(currentTab));
   };
   m.showModal();
+}
+
+// Mensaje listo para mandar al cliente con su enlace de pago
+function offerMessage(b) {
+  const nombre = (b.name || '').split(' ')[0];
+  const hasta = b.expires_at ? new Date(b.expires_at.replace(' ', 'T') + 'Z').toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }) : '';
+  return `¡Hola${nombre ? ' ' + nombre : ''}! Te dejo tu oferta para Terracota Suites, del ${fd(b.checkin, { day: 'numeric', month: 'long' })} al ${fd(b.checkout, { day: 'numeric', month: 'long' })}. Puedes pagarla de forma segura con tarjeta aquí y la reserva queda confirmada al momento:\n${b.pay_link}${hasta ? `\n\nTe guardo las fechas hasta el ${hasta}.` : ''}\n\n¡Os esperamos!`;
+}
+function payLinkBlock(b) {
+  if (!b.pay_link) return '';
+  return `<div class="card" style="margin:12px 0;padding:14px;border:1px dashed var(--line,#d9c9b6);border-radius:10px">
+    <b>Enlace de pago de la oferta</b>${b.expires_at ? `<div class="hint" style="margin:4px 0">Válido hasta ${esc(new Date(b.expires_at.replace(' ', 'T') + 'Z').toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }))}</div>` : ''}
+    <input readonly value="${esc(b.pay_link)}" style="width:100%;margin:6px 0" onclick="this.select()">
+    <div class="row-btns" style="margin-top:6px">
+      <button class="btn primary" type="button" data-copy-offer>Copiar mensaje con el enlace</button>
+      ${b.phone ? `<a class="btn" target="_blank" href="https://wa.me/${esc(b.phone.replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}?text=${encodeURIComponent(offerMessage(b))}">Enviar por WhatsApp</a>` : ''}
+      ${b.email ? `<a class="btn" href="mailto:${esc(b.email)}?subject=${encodeURIComponent('Tu oferta en Terracota Suites')}&body=${encodeURIComponent(offerMessage(b))}">Enviar por email</a>` : ''}
+    </div></div>`;
+}
+function bindPayLink(b) {
+  $$('[data-copy-offer]').forEach(bt => bt.onclick = async () => { try { await navigator.clipboard.writeText(offerMessage(b)); toast('Mensaje copiado'); } catch { toast('No se pudo copiar: selecciona el enlace', true); } });
+}
+function showPayLink(b) {
+  $('#modalBody').innerHTML = `<div class="drawer-h"><h3>Oferta ${esc(b.ref)} creada</h3><button class="x" data-close>×</button></div>
+  <div class="drawer-b"><p>Envía este enlace al cliente. Cuando pague, la reserva se confirma sola y le llega el email de confirmación.</p>${payLinkBlock(b)}</div>`;
+  const m = $('#modal'); m.querySelector('[data-close]').onclick = () => m.close();
+  bindPayLink(b); if (!m.open) m.showModal();
 }
 
 // ---------- TARIFAS ----------

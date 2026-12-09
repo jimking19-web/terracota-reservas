@@ -52,6 +52,7 @@ function makeRef() {
   return 'TS-' + [...crypto.getRandomValues(new Uint8Array(6))].map(b => a[b % a.length]).join('');
 }
 const sqlNow = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString().replace('T', ' ').slice(0, 19);
+const payLink = async (db, origin, ref) => `${origin}/pagar/${ref}?t=${await refToken(db, 'pagar-' + ref)}`;
 
 // Claves guardadas en D1 que NUNCA se envían al navegador
 const SECRET_KEYS = ['admin_hash', 'setup_code', 'stripe_secret_key', 'stripe_webhook_secret', 'stripe_webhook_id', 'stripe_account', 'smtp_user', 'smtp_pass', 'link_secret', 'analytics_salt', 'sumup_api_key', 'sumup_merchant', 'sumup_account'];
@@ -664,7 +665,10 @@ async function adminApi(req, env, url, path) {
     else sql += ' ORDER BY b.created_at DESC LIMIT 300';
     const rows = (await db.prepare(sql).bind(...args).all()).results;
     const now = sqlNow();
-    for (const r of rows) if (r.status === 'pending' && r.expires_at && r.expires_at < now) r.status = 'expired';
+    for (const r of rows) {
+      if (r.status === 'pending' && r.expires_at && r.expires_at < now) r.status = 'expired';
+      if (r.source === 'oferta' && r.status !== 'confirmed' && r.status !== 'cancelled') r.pay_link = await payLink(db, url.origin, r.ref);
+    }
     const ext = (await db.prepare('SELECT e.*, f.name AS feed_name FROM external_blocks e JOIN ical_feeds f ON f.id = e.feed_id WHERE e.end_date >= ? ORDER BY e.start_date').bind(today).all()).results;
     return json({ ok: true, bookings: rows, external: filter === 'upcoming' ? ext : [] });
   }
@@ -685,16 +689,22 @@ async function adminApi(req, env, url, path) {
     const unit = await getUnit(db, b.unit_id || 1);
     if (!unit) return bad('Unidad no encontrada');
     const isBlock = b.source === 'bloqueo';
+    // Oferta personalizada: queda pendiente (bloquea las fechas) hasta que el cliente paga con su enlace
+    const isOffer = !isBlock && !!b.pay_link;
+    if (isOffer && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email || '')) return bad('Para enviar un enlace de pago hace falta el email del cliente');
+    if (isOffer && !(await withConfig(env)).STRIPE_SECRET_KEY) return bad('Para el enlace de pago hace falta Stripe conectado');
     const q = await quote(db, unit, { checkin: b.checkin, checkout: b.checkout, guests: b.guests || 1 }, { admin: true });
     if (!q.ok && !(b.force && q.error === 'Alguna de las noches no está disponible')) return json(q, 409);
     const total = isBlock ? 0 : (b.total !== '' && b.total != null ? cents(b.total) : q.total);
     const lines = isBlock ? [] : (b.total !== '' && b.total != null ? [{ type: 'manual', label: 'Precio acordado', amount: total }] : q.lines);
     const ref = makeRef();
-    await db.prepare(`INSERT INTO bookings (ref, unit_id, checkin, checkout, nights, guests, name, email, phone, country, notes, total, breakdown, status, source, paid, internal_note)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'confirmed', ?, ?, ?)`).bind(ref, unit.id, b.checkin, b.checkout, diffDays(b.checkin, b.checkout), parseInt(b.guests || 1, 10),
+    if (isOffer && !(total > 0)) return bad('El precio de la oferta tiene que ser mayor que 0');
+    const hours = Math.min(Math.max(parseInt(b.hours || 48, 10) || 48, 1), 24 * 14);
+    await db.prepare(`INSERT INTO bookings (ref, unit_id, checkin, checkout, nights, guests, name, email, phone, country, notes, total, breakdown, status, source, paid, internal_note, expires_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(ref, unit.id, b.checkin, b.checkout, diffDays(b.checkin, b.checkout), parseInt(b.guests || 1, 10),
       isBlock ? (b.name || 'Bloqueo') : (b.name || ''), b.email || '', b.phone || '', b.country || '', b.notes || '', total, JSON.stringify(lines),
-      isBlock ? 'bloqueo' : 'manual', b.paid ? 1 : 0, b.internal_note || '').run();
-    return json({ ok: true, ref });
+      isOffer ? 'pending' : 'confirmed', isBlock ? 'bloqueo' : isOffer ? 'oferta' : 'manual', !isOffer && b.paid ? 1 : 0, b.internal_note || '', isOffer ? sqlNow(hours * 3600000) : null).run();
+    return json({ ok: true, ref, ...(isOffer ? { pay_link: await payLink(db, url.origin, ref), expires_at: sqlNow(hours * 3600000) } : {}) });
   }
 
   if ((m = path.match(/^\/api\/admin\/bookings\/(\d+)$/)) && req.method === 'PATCH') {
@@ -917,6 +927,35 @@ export default {
           return new Response(a.body, { status: a.status, headers: h });
         }
         return new Response(new Uint8Array(p.data), { headers: { 'Content-Type': p.mime, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors } });
+      }
+      // Enlace de pago de una oferta personalizada creada desde el panel
+      if ((m = path.match(/^\/pagar\/(TS-[A-Z0-9]{6})$/))) {
+        env = await withConfig(env);
+        if (url.searchParams.get('t') !== (await refToken(env.DB, 'pagar-' + m[1]))) return new Response('Enlace no válido', { status: 403 });
+        const bk = await env.DB.prepare('SELECT * FROM bookings WHERE ref = ?').bind(m[1]).first();
+        const toBooking = new Response(null, { status: 303, headers: { Location: `/reserva?ref=${m[1]}` } });
+        if (!bk || bk.status === 'confirmed') return toBooking;
+        const page = (t, msg) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t}</title><body style="font-family:Georgia,serif;background:#f4ece0;color:#3a2a20;display:grid;place-items:center;min-height:90vh;text-align:center;padding:20px"><div><h1 style="font-weight:400">${t}</h1><p>${msg}</p><p><a href="/" style="color:#a84a2e">Ir a la web</a></p></div></body>`, { status: 410, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        if (bk.status === 'cancelled' || !bk.expires_at || bk.expires_at < sqlNow()) return page('Esta oferta ha caducado', 'Escríbenos y te preparamos una nueva.');
+        if (!env.STRIPE_SECRET_KEY) return page('Pago no disponible', 'Escríbenos y lo resolvemos.');
+        if (bk.status === 'expired') { // la sesión de pago anterior caducó, pero la oferta sigue en plazo
+          const unit = await getUnit(env.DB, bk.unit_id);
+          const ctx = await loadContext(env.DB, unit, bk.checkin, bk.checkout, { excludeBookingId: bk.id });
+          for (let d = bk.checkin; d < bk.checkout; d = addDays(d, 1)) if (!night(ctx, d).free) return page('Estas fechas ya no están libres', 'Lo sentimos. Escríbenos y buscamos otras.');
+          await env.DB.prepare("UPDATE bookings SET status = 'pending' WHERE id = ?").bind(bk.id).run();
+        }
+        const unit = await getUnit(env.DB, bk.unit_id);
+        const site = await getSettings(env.DB);
+        const offerEnd = Date.parse(bk.expires_at.replace(' ', 'T') + 'Z');
+        const expiresMs = Math.max(Date.now() + 31 * 60000, Math.min(offerEnd, Date.now() + 23.5 * 3600000));
+        try {
+          const session = await createCheckout(env, { booking: bk, unit, origin: url.origin, siteName: site.site_name, expiresAt: expiresMs });
+          await env.DB.prepare("UPDATE bookings SET stripe_session = ?, pay_method = 'stripe' WHERE id = ?").bind(session.id, bk.id).run();
+          return new Response(null, { status: 303, headers: { Location: session.url } });
+        } catch (e) {
+          console.log('pagar', m[1], e.message);
+          return page('No se ha podido abrir el pago', 'Inténtalo de nuevo en unos minutos o escríbenos.');
+        }
       }
       if ((m = path.match(/^\/fianza\/(TS-[A-Z0-9]{6})$/))) {
         env = await withConfig(env);

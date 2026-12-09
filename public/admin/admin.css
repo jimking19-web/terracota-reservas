@@ -92,7 +92,7 @@ textarea { resize: vertical; }
 .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
 .t-confirmed { background: var(--ok-l); color: var(--ok); } .t-pending { background: var(--warn-l); color: var(--warn); }
 .t-cancelled, .t-expired { background: #eee9e4; color: var(--muted); }
-.t-web { background: var(--terra-l); color: var(--terra-d); } .t-manual { background: var(--blue-l); color: var(--blue); } .t-bloqueo { background: #ece6e0; color: var(--ink2); }
+.t-web { background: var(--terra-l); color: var(--terra-d); } .t-manual { background: var(--blue-l); color: var(--blue); } .t-bloqueo { background: #ece6e0; color: var(--ink2); } .t-oferta { background: #f3e3c2; color: #7a4a12; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -1px; margin-right: 6px; }
 
 /* Calendario admin */
