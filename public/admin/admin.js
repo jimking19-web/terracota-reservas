@@ -328,6 +328,7 @@ async function openBooking(id, cache) {
       ${b.email ? `<a class="btn" href="mailto:${esc(b.email)}?subject=${encodeURIComponent('Tu reserva ' + b.ref)}">Email</a>` : ''}
       ${b.phone ? `<a class="btn" href="https://wa.me/${esc(b.phone.replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}" target="_blank">WhatsApp</a>` : ''}
     </div>
+    ${!isBlock && b.status === 'confirmed' && S.settings.review_message ? reviewBlock(b) : ''}
     ${b.stripe_payment && b.status === 'confirmed' ? '<p class="hint">Si cancelas una reserva pagada, haz el reembolso (total o parcial) desde Stripe con el enlace de arriba.</p>' : ''}
     ${b.sumup_payment && b.status === 'confirmed' ? '<p class="hint">Pagada con SumUp: si cancelas, haz el reembolso desde la app SumUp Business (Ventas → busca el pago → Reembolsar).</p>' : ''}
   </div>`;
@@ -346,6 +347,7 @@ async function openBooking(id, cache) {
     toast(r.mailed ? 'Reserva confirmada y email enviado' : r.mailError ? 'Confirmada, pero el email falló: ' + r.mailError : 'Reserva confirmada', !!r.mailError); after();
   });
   bindDeposit(b, after); bindPayLink(b);
+  $$('[data-copy-review]').forEach(bt => bt.onclick = async () => { try { await navigator.clipboard.writeText(reviewText(b)); toast('Mensaje copiado'); } catch { toast('No se pudo copiar', true); } });
   $('#bMail') && ($('#bMail').onclick = async () => { const bt = $('#bMail'); bt.disabled = true; bt.textContent = 'Enviando…'; if (await act(api(`/api/admin/bookings/${b.id}/email`, 'POST'), 'Email enviado a ' + b.email)) after(); else { bt.disabled = false; bt.textContent = 'Reenviar confirmación'; } });
   $('#bInvoice') && ($('#bInvoice').onclick = async () => { const w = window.open('', '_blank'); const r = await api(`/api/admin/bookings/${b.id}/invoice`, 'POST'); if (!r.ok) { w && w.close(); return toast(r.error, true); } if (w) w.location = r.url; else location.href = r.url; });
   $('#bCancel') && ($('#bCancel').onclick = async () => { if (!confirm(isBlock ? '¿Quitar este bloqueo?' : '¿Cancelar esta reserva? Las fechas quedarán libres.')) return; if (await act(api(`/api/admin/bookings/${b.id}`, 'PATCH', { status: 'cancelled' }), isBlock ? 'Bloqueo quitado' : 'Reserva cancelada')) after(); });
@@ -391,6 +393,17 @@ function bookingForm({ checkin = '', checkout = '' }) {
     toast('Reserva creada ' + r.ref); m.close(); refresh().then(() => go(currentTab));
   };
   m.showModal();
+}
+
+// Pedir reseña de Google al huésped (texto guardado en ajustes: review_message)
+function reviewText(b) { const n = (b.name || '').trim().split(/\s+/)[0]; return (n ? `¡Hola ${n}! ` : '') + S.settings.review_message; }
+function reviewBlock(b) {
+  const t = reviewText(b);
+  return `<div style="margin-top:12px"><b>Pedir reseña</b><div class="row-btns" style="margin-top:6px">
+    <button class="btn" type="button" data-copy-review>Copiar mensaje</button>
+    ${b.phone ? `<a class="btn" target="_blank" href="https://wa.me/${esc(b.phone.replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}?text=${encodeURIComponent(t)}">Por WhatsApp</a>` : ''}
+    ${b.email ? `<a class="btn" href="mailto:${esc(b.email)}?subject=${encodeURIComponent('¿Qué tal tu estancia en Terracota Suites?')}&body=${encodeURIComponent(t)}">Por email</a>` : ''}
+  </div></div>`;
 }
 
 // Mensaje listo para mandar al cliente con su enlace de pago
