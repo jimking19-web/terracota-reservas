@@ -1,10 +1,43 @@
-{"numero": 1, "titulo": "La chimenea", "siguiente": "La bañera",
+{
+ "numero": 1,
+ "titulo": "La chimenea",
+ "siguiente": "La bañera",
  "pasos": [
-  {"foto": 120, "texto": "Coge dos troncos.\nLos más secos."},
-  {"foto": 118, "texto": "Haz una cama de papel\ny astillas finas."},
-  {"foto": 131, "texto": "Enciende la cerilla.\nCon una basta."},
-  {"foto": 122, "texto": "Sopla despacio.\nMuy despacio."},
-  {"foto": 146, "texto": "Sírvete una copa\nmientras prende."},
-  {"foto": 121, "texto": "Siéntate.\nNo hay nada más que hacer."},
-  {"foto": 104, "texto": "Mira el fuego hasta\nque se te olvide la hora."}
- ]}
+  {
+   "foto": 120,
+   "texto": "Coge dos troncos.\nLos más secos.",
+   "dibujo": "lena"
+  },
+  {
+   "foto": 118,
+   "texto": "Haz una cama de papel\ny astillas finas.",
+   "dibujo": "lena"
+  },
+  {
+   "foto": 131,
+   "texto": "Enciende la cerilla.\nCon una basta.",
+   "dibujo": "chimenea"
+  },
+  {
+   "foto": 122,
+   "texto": "Sopla despacio.\nMuy despacio.",
+   "dibujo": "chimenea"
+  },
+  {
+   "foto": 146,
+   "texto": "Sírvete una copa\nmientras prende.",
+   "dibujo": "vino"
+  },
+  {
+   "foto": 121,
+   "texto": "Siéntate.\nNo hay nada más que hacer.",
+   "dibujo": "siesta"
+  },
+  {
+   "foto": 104,
+   "texto": "Mira el fuego hasta\nque se te olvide la hora.",
+   "dibujo": "noche"
+  }
+ ],
+ "dibujo": "chimenea"
+}

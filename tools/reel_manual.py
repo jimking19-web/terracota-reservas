@@ -2,8 +2,10 @@
 """Genera un reel vertical de la serie «Manual para no hacer nada» de Terracota Suites.
 
 Uso: python3 reel_manual.py capitulo.json salida.mp4
-capitulo.json = {"numero": 1, "titulo": "La chimenea", "siguiente": "La bañera",
-                 "pasos": [{"foto": 120, "texto": "Coge dos troncos.\nLos más secos."}, ...]}
+capitulo.json = {"numero": 1, "titulo": "La chimenea", "siguiente": "La bañera", "dibujo": "chimenea",
+                 "pasos": [{"foto": 120, "texto": "Coge dos troncos.\nLos más secos.", "dibujo": "lena"}, ...]}
+"dibujo" (opcional) = nombre de un PNG de tools/pegatinas (vasija, vino, chimenea, cascada, arcos,
+noche, lena, banera, vela, siesta). Si un paso no lo lleva, usa el del capítulo.
 Las fotos se descargan de la web de reservas (/foto/<id>). Música suave generada (sin derechos).
 Necesita: Python 3 + Pillow, ffmpeg. El resultado pesa < 3,8 MB para poder subirlo a Instagram.
 """
@@ -23,6 +25,23 @@ def font(cands, size):
 MONO = ['/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf', '/System/Library/Fonts/Courier.ttc']
 MONOB = ['/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf', '/System/Library/Fonts/Courier.ttc']
 SERIF = ['/usr/share/fonts/truetype/google-fonts/Lora-Italic-Variable.ttf', '/System/Library/Fonts/Supplemental/Georgia Italic.ttf']
+
+PEG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pegatinas')
+
+def peg(name, size):
+    path = os.path.join(PEG, f'{name}.png')
+    if not name or not os.path.exists(path):
+        return None
+    return Image.open(path).convert('RGBA').resize((size, size), Image.LANCZOS)
+
+def disco(name, size):
+    """Dibujito dentro de un círculo crema, para fondos de color."""
+    im = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse((0, 0, size - 1, size - 1), fill=PAPER + (255,))
+    p = peg(name, int(size * 0.66))
+    if p:
+        im.alpha_composite(p, ((size - p.width) // 2, (size - p.height) // 2))
+    return im
 
 def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -44,6 +63,8 @@ def main(spec_path, out):
     d.text((W // 2, 760), 'MANUAL PARA NO HACER NADA', font=monob, fill=PAPER, anchor='mm')
     d.text((W // 2, 900), f"Capítulo {spec['numero']}", font=serif, fill=PAPER, anchor='mm')
     d.text((W // 2, 1000), spec['titulo'], font=serif, fill=PAPER, anchor='mm')
+    if spec.get('dibujo'):
+        card.paste(disco(spec['dibujo'], 300), (W // 2 - 150, 330), disco(spec['dibujo'], 300))
     card.save(f'{tmp}/portada.png')
     run(['ffmpeg', '-y', '-loop', '1', '-t', '2.2', '-i', f'{tmp}/portada.png', '-vf', 'fade=out:st=1.9:d=0.3,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c00.mp4'])
     clips.append(f'{tmp}/c00.mp4')
@@ -57,6 +78,10 @@ def main(spec_path, out):
         d.rectangle((90, y0, 990, y1), fill=PAPER + (236,))
         d.text((140, y0 + 45), f"CAPÍTULO {spec['numero']} · PASO {i}", font=monob, fill=TERRA)
         d.multiline_text((140, y0 + 120), paso['texto'], font=mono, fill=INK, spacing=18)
+        st = peg(paso.get('dibujo') or spec.get('dibujo'), 220)
+        if st:
+            st = st.rotate(-8 if i % 2 else 8, resample=Image.BICUBIC, expand=True)
+            ov.alpha_composite(st, (990 - st.width + 30, y0 - st.height + 50))
         ov.save(f'{tmp}/ov{i}.png')
         zoom = "1+0.0009*on" if i % 2 else "1.12-0.0009*on"
         run(['ffmpeg', '-y', '-loop', '1', '-t', str(D), '-i', f'{tmp}/bg{i}.png', '-loop', '1', '-t', str(D), '-i', f'{tmp}/ov{i}.png',
@@ -69,6 +94,9 @@ def main(spec_path, out):
         d.text((W // 2, 880), f"Próximo: {spec['siguiente']}", font=mono, fill=PAPER, anchor='mm')
     d.text((W // 2, 1000), 'Terracota Suites · Bullas', font=monob, fill=PAPER, anchor='mm')
     d.text((W // 2, 1070), 'reserva directa en la bio', font=monob, fill=PAPER, anchor='mm')
+    se = peg('sello', 300)
+    if se:
+        fin.paste(se, (W // 2 - 150, 1220), se)
     fin.save(f'{tmp}/fin.png')
     run(['ffmpeg', '-y', '-loop', '1', '-t', '2.6', '-i', f'{tmp}/fin.png', '-vf', 'fade=in:st=0:d=0.4,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c99.mp4'])
     clips.append(f'{tmp}/c99.mp4')
