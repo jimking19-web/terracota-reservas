@@ -84,7 +84,7 @@ export function guestEmail(site, unit, b, { origin, heroUrl, bookingUrl, invoice
   const intro = isRequest
     ? 'Hemos bloqueado tus fechas. En breve te contactaremos para confirmar la reserva y el pago.'
     : `Tu reserva en ${esc(site.site_name)} está <b>confirmada</b>. Aquí tienes el resumen. Guárdalo, que lo necesitarás a la llegada.`;
-  const amen = String(site.amenities || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 6);
+  const amen = String(site.amenities || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 8);
   const rules = String(site.house_rules || '').split('\n').map(s => s.trim()).filter(Boolean);
   const wa = site.whatsapp || site.phone;
   const waUrl = wa ? `https://wa.me/${String(wa).replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1')}` : '';
