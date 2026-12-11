@@ -1,0 +1,8 @@
+{"slides": [
+ {"tipo": "portada", "etiqueta": "TERRACOTA SUITES · BULLAS", "titulo": "Lo que te espera\nal abrir la puerta", "dibujo": "arcos"},
+ {"tipo": "foto", "foto": 140, "titulo": "La alberca", "texto": "Agua, piedra y el ruido\nde la cascada de fondo.", "dibujo": "cascada"},
+ {"tipo": "foto", "foto": 103, "titulo": "La bañera exenta", "texto": "Para dos. Sin prisa.\nCon las velas ya puestas.", "dibujo": "banera"},
+ {"tipo": "foto", "foto": 120, "titulo": "La chimenea", "texto": "La leña te la dejamos\npreparada.", "dibujo": "chimenea"},
+ {"tipo": "lista", "titulo": "Y además,\nincluido:", "items": [["vino", "Botella de vino de bienvenida"], ["lena", "Leña para la chimenea"], ["vela", "Velas y detalles"], ["noche", "Una noche solo para los dos"]]},
+ {"tipo": "cierre", "titulo": "¿Te lo guardas\npara una escapada?", "lineas": ["Reserva directa en la web", "regalo en tu primera reserva", "enlace en la bio"]}
+]}
