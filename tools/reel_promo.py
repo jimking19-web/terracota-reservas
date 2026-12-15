@@ -9,8 +9,12 @@ reel.json = {
   "etiqueta": "TEXTO PEQUEÑO SOBRE CADA PASO ({i} = número de paso)",
   "pasos": [{"foto": 103, "texto": "Frase corta.\\nSegunda línea."},          # foto de la web (/foto/<id>)
             {"imagen": "/ruta/vale.png", "texto": "…"}],                     # o una imagen propia (p. ej. el vale)
-  "cierre": ["Línea grande", "línea", "LÍNEA EN NEGRITA", "…"]
+  "cierre": ["Línea grande", "línea", "LÍNEA EN NEGRITA", "…"],
+  "dibujo": "chimenea"                                                        # opcional, ver abajo
 }
+"dibujo" (opcional, recomendado) = dibujito de tools/pegatinas: vasija, vino, chimenea, cascada, arcos,
+noche, lena, banera, vela, siesta. El del reel sale en la portada (en un círculo) y cada paso puede
+llevar el suyo ("dibujo" dentro del paso; si no, usa el del reel). El cierre lleva el sello.
 Diseños:
   terracota · portada y cierre en barro; foto a sangre con tarjeta crema ARRIBA.
   postal    · portada y cierre oscuros; foto a sangre con degradado y texto grande blanco arriba.
@@ -43,6 +47,28 @@ def font(kind, size):
     return ImageFont.load_default()
 
 
+PEG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pegatinas')
+
+
+def peg(name, size, angle=0):
+    path = os.path.join(PEG, f'{name}.png') if name else ''
+    if not name or not os.path.exists(path):
+        return None
+    im = Image.open(path).convert('RGBA').resize((size, size), Image.LANCZOS)
+    return im.rotate(angle, resample=Image.BICUBIC, expand=True) if angle else im
+
+
+def disco(name, size, color=PAPER):
+    """Dibujito dentro de un círculo, para portadas de color."""
+    p = peg(name, int(size * 0.66))
+    if not p:
+        return None
+    im = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse((0, 0, size - 1, size - 1), fill=color + (255,))
+    im.alpha_composite(p, ((size - p.width) // 2, (size - p.height) // 2))
+    return im
+
+
 def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -72,7 +98,7 @@ def text_block(d, x, y, lines, fnt, fill_, spacing, anchor='la'):
 
 
 # ---------- tarjetas de portada y cierre ----------
-def card(style, lines, closing=False):
+def card(style, lines, closing=False, dibujo=None):
     bg, fg, accent = {'terracota': (TERRA, PAPER, PAPER), 'postal': (NIGHT, PAPER, (214, 150, 110)), 'marco': (PAPER, INK, TERRA)}[style]
     im = Image.new('RGB', (W, H), bg); d = ImageDraw.Draw(im)
     if style == 'marco':
@@ -80,6 +106,12 @@ def card(style, lines, closing=False):
         d.rectangle((90, 350, W - 90, 1270), outline=TERRA, width=1)
     if style == 'postal':
         d.line((W // 2 - 60, 560, W // 2 + 60, 560), fill=accent, width=3)
+    if not closing and dibujo:
+        dc = disco(dibujo, 240, (255, 250, 242) if style == 'marco' else PAPER)
+        if dc: im.paste(dc, (W // 2 - 120, 370), dc)
+    if closing:
+        se = peg('sello', 220)
+        if se: im.paste(se, (W // 2 - 110, 1060), se)
     if not closing:
         small, big = lines[0], lines[1:]
         d.text((W // 2, 640), small, font=font('monob' if style != 'postal' else 'sansb', 36), fill=accent, anchor='mm')
@@ -94,7 +126,7 @@ def card(style, lines, closing=False):
 
 
 # ---------- pasos ----------
-def step_frames(style, img, label, texto):
+def step_frames(style, img, label, texto, dibujo=None, i=1):
     """Devuelve (fondo, capa_de_texto, zoom): el fondo se anima con un zoom lento, el texto entra con fundido."""
     lines = texto.split('\n')
     ov = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
@@ -104,6 +136,8 @@ def step_frames(style, img, label, texto):
         d.rectangle((90, y0, 940, y1), fill=PAPER + (238,))
         d.text((135, y0 + 45), label, font=font('monob', 34), fill=TERRA)
         text_block(d, 135, y0 + 118, lines, font('mono', 46), INK, 64)
+        st = peg(dibujo, 200, -8 if i % 2 else 8)
+        if st: ov.alpha_composite(st, (940 - st.width + 40, y1 - st.height + 60))
         return bg, ov, True
     if style == 'postal':
         bg = fill(img, int(W * 1.12), int(H * 1.12))
@@ -112,6 +146,8 @@ def step_frames(style, img, label, texto):
         ov = Image.alpha_composite(ov, shade); d = ImageDraw.Draw(ov)
         d.text((110, 360), label, font=font('sansb', 32), fill=(240, 200, 170))
         text_block(d, 110, 430, lines, font('serif', 76), (255, 250, 244), 100)
+        st = peg(dibujo, 190, -8 if i % 2 else 8)
+        if st: ov.alpha_composite(st, (100, 430 + len(lines) * 100 + 20))
         return bg, ov, True
     # marco: fondo crema fijo, foto enmarcada, texto bajo la foto (todo dentro de la zona segura)
     base = Image.new('RGB', (W, H), PAPER)
@@ -122,6 +158,8 @@ def step_frames(style, img, label, texto):
     sh = Image.new('RGBA', (pw + 80, ph + 80), (0, 0, 0, 0)); ImageDraw.Draw(sh).rectangle((30, 40, pw + 50, ph + 60), fill=(0, 0, 0, 70))
     sh = sh.filter(ImageFilter.GaussianBlur(14))
     base.paste(sh, (px0 - 40, py0 - 30), sh); base.paste(frame, (px0 - 20, py0 - 20))
+    st = peg(dibujo, 190, -8 if i % 2 else 8)
+    if st: ov.alpha_composite(st, (px0 + pw - st.width + 50, py0 + ph - st.height + 50))
     d.text((W // 2, 1125), label, font=font('monob', 30), fill=TERRA, anchor='mm')
     for j, l in enumerate(lines):
         d.text((W // 2, 1195 + j * 70), l, font=font('serif', 56), fill=INK, anchor='mm')
@@ -212,10 +250,10 @@ def main(spec_path, out):
     style = spec.get('estilo', 'terracota'); preset = spec.get('musica', 'calma')
     assert style in ('terracota', 'postal', 'marco'), style
     tmp = tempfile.mkdtemp(); clips = []
-    card(style, spec['portada']).save(f'{tmp}/portada.png'); still(f'{tmp}/portada.png', 2.4, f'{tmp}/c00.mp4', fade_out=True); clips.append(f'{tmp}/c00.mp4')
+    card(style, spec['portada'], dibujo=spec.get('dibujo')).save(f'{tmp}/portada.png'); still(f'{tmp}/portada.png', 2.4, f'{tmp}/c00.mp4', fade_out=True); clips.append(f'{tmp}/c00.mp4')
     for i, paso in enumerate(spec['pasos'], 1):
         label = spec.get('etiqueta', 'TERRACOTA SUITES').replace('{i}', str(i))
-        bg, ov, moving = step_frames(style, load(paso, tmp, i), label, paso['texto'])
+        bg, ov, moving = step_frames(style, load(paso, tmp, i), label, paso['texto'], paso.get('dibujo') or spec.get('dibujo'), i)
         bg.save(f'{tmp}/bg{i}.png'); ov.save(f'{tmp}/ov{i}.png')
         zoom = ("1+0.0009*on" if i % 2 else "1.12-0.0009*on") if moving else "1"
         scale = f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}" if moving else f"fps={FPS}"
@@ -223,7 +261,7 @@ def main(spec_path, out):
              '-filter_complex', f"[0]{scale},format=yuv420p[b];[1]format=rgba,fade=in:st=0.35:d=0.4:alpha=1[o];[b][o]overlay=0:0,fade=in:st=0:d=0.25,fade=out:st={D-0.25}:d=0.25",
              '-t', str(D), '-r', str(FPS), '-c:v', 'libx264', '-crf', '27', '-pix_fmt', 'yuv420p', f'{tmp}/c{i:02d}.mp4'])
         clips.append(f'{tmp}/c{i:02d}.mp4')
-    card(style, spec['cierre'], closing=True).save(f'{tmp}/fin.png'); still(f'{tmp}/fin.png', 3.4, f'{tmp}/c99.mp4', fade_in=True); clips.append(f'{tmp}/c99.mp4')
+    card(style, spec['cierre'], closing=True, dibujo=spec.get('dibujo')).save(f'{tmp}/fin.png'); still(f'{tmp}/fin.png', 3.4, f'{tmp}/c99.mp4', fade_in=True); clips.append(f'{tmp}/c99.mp4')
     open(f'{tmp}/list.txt', 'w').write(''.join(f"file '{c}'\n" for c in clips))
     run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{tmp}/list.txt', '-c', 'copy', f'{tmp}/v.mp4'])
     dur = 2.4 + D * len(spec['pasos']) + 3.4
