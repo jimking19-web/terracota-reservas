@@ -52,7 +52,7 @@ export function invoiceHtml(site, unit, b, origin) {
     !bill.name && b.email && esc(b.email),
   ].filter(Boolean).join('<br>');
   const issuer = [`<b>${esc(site.legal_name)}</b>`, 'NIF: ' + esc(site.legal_id), esc(site.fiscal_address || site.address || '').replace(/\n/g, '<br>'), site.license && 'Reg. turístico: ' + esc(site.license), site.email && esc(site.email)].filter(Boolean).join('<br>');
-  const rows = lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${money(l.amount)}</td></tr>`).join('');
+  const rows = lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${l.type === 'gift' ? 'Regalo' : money(l.amount)}</td></tr>`).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Factura ${esc(b.invoice_no)} · ${esc(site.site_name)}</title><meta name="robots" content="noindex">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">

@@ -3,6 +3,8 @@ import { addDays, diffDays, eachNight, isDate, todayMadrid, weekday } from './da
 import { checkVoucher, isVoucherCode } from './vouchers.js';
 
 // Fechas excluidas de un código: "2026-12-04..2026-12-07, 2026-12-24" → [[desde, hasta], …] (noches, ambas incluidas)
+export const promoGifts = p => String(p?.gifts || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 8);
+
 export function promoBlackout(p) {
   return String(p.blackout || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).map(s => {
     const [a, b] = s.split('..').map(x => x.trim());
@@ -170,6 +172,10 @@ export async function quote(db, unit, { checkin, checkout, guests, promo, extras
         lines.push({ type: 'promo', label: `Código ${p.code}${p.kind === 'pct' ? ` (−${p.value}%)` : ''}`, amount: -amt });
         promoApplied = p.code;
       }
+      // Regalos del código (vino, leña…): aparecen en el desglose a 0 €
+      const gifts = promoGifts(p);
+      for (const g of gifts) lines.push({ type: 'gift', label: `Regalo: ${g}`, amount: 0 });
+      if (gifts.length) promoApplied = p.code;
     }
   }
 

@@ -257,13 +257,14 @@
         <div class="fgrid">
           <label>Código<input name="code" required placeholder="VERANO10" style="text-transform:uppercase"></label>
           <label>Tipo<select name="kind"><option value="pct">Porcentaje (%)</option><option value="fixed">Importe fijo (€)</option></select></label>
-          <label>Valor<input name="value" inputmode="decimal" required></label>
+          <label>Valor<input name="value" inputmode="decimal" placeholder="0 si solo es regalo"></label>
           <label>Mínimo de noches<input name="min_nights" type="number" min="0" value="0"></label>
           <label>Válido para entradas desde<input name="valid_from" type="date"></label>
           <label>hasta<input name="valid_to" type="date"></label>
           <label>Usos máximos<input name="max_uses" type="number" min="1" placeholder="Ilimitado"></label>
           <label>Nota interna<input name="note" placeholder="Ej.: clientes de bodas"></label>
           <label>Fechas excluidas (noches)<input name="blackout" placeholder="2026-12-24, 2026-12-04..2026-12-07"></label>
+          <label class="span4">Regalos incluidos (uno por línea)<textarea name="gifts" rows="2" placeholder="Botella de vino&#10;Leña extra para la chimenea"></textarea></label>
           <label class="chk"><input type="checkbox" name="exclusive" value="1"> No acumulable: quita los demás descuentos</label>
           <label class="chk"><input type="checkbox" name="no_weekend" value="1"> Solo estancias de domingo a viernes</label>
         </div>

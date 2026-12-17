@@ -525,7 +525,7 @@ function seasonForm(s) {
 $('#simGo').onclick = async () => {
   const q = await api('/api/admin/quote', 'POST', { unit: unitId, checkin: $('#simIn').value, checkout: $('#simOut').value, guests: $('#simGuests').value, promo: $('#simPromo').value });
   $('#simOutBox').innerHTML = q.ok
-    ? `<div class="lines">${q.lines.map(l => `<div class="r"><span>${esc(l.label)}</span><span>${eur(l.amount)}</span></div>`).join('')}<div class="r t"><span>Total que verá el cliente</span><span>${eur(q.total)}</span></div></div>
+    ? `<div class="lines">${q.lines.map(l => `<div class="r"><span>${esc(l.label)}</span><span>${l.type === 'gift' ? 'Regalo' : eur(l.amount)}</span></div>`).join('')}<div class="r t"><span>Total que verá el cliente</span><span>${eur(q.total)}</span></div></div>
        ${q.promoError ? `<div class="warn">${esc(q.promoError)}</div>` : ''}<p class="muted small">Noche a noche: ${q.nightly.map(n => `${fd(n.date)} ${eurShort(n.price)} (${esc(n.source)})`).join(' · ')}</p>`
     : `<div class="warn">${esc(q.error)}</div>`;
 };
@@ -563,8 +563,8 @@ $('#vcNew').onclick = async () => {
 
 function renderPromos() {
   renderVouchers();
-  $('#promoTable').innerHTML = '<thead><tr><th>Código</th><th>Descuento</th><th>Fechas de entrada</th><th class="num">Mín. noches</th><th class="num">Usos</th><th>Nota</th><th>Acumulable</th><th>Activo</th><th></th></tr></thead><tbody>'
-    + (S.promos.length ? S.promos.map(p => `<tr><td><b>${esc(p.code)}</b></td><td>${p.kind === 'pct' ? p.value + ' %' : eur(p.value)}</td><td>${p.valid_from || p.valid_to ? `${p.valid_from ? fd(p.valid_from) : '…'} – ${p.valid_to ? fd(p.valid_to) : '…'}` : 'Siempre'}</td>
+  $('#promoTable').innerHTML = '<thead><tr><th>Código</th><th>Descuento / regalo</th><th>Fechas de entrada</th><th class="num">Mín. noches</th><th class="num">Usos</th><th>Nota</th><th>Acumulable</th><th>Activo</th><th></th></tr></thead><tbody>'
+    + (S.promos.length ? S.promos.map(p => `<tr><td><b>${esc(p.code)}</b></td><td>${p.value ? (p.kind === 'pct' ? p.value + ' %' : eur(p.value)) : ''}${p.gifts ? `${p.value ? '<br>' : ''}🎁 ${esc(p.gifts.split('\n').join(' · '))}` : ''}</td><td>${p.valid_from || p.valid_to ? `${p.valid_from ? fd(p.valid_from) : '…'} – ${p.valid_to ? fd(p.valid_to) : '…'}` : 'Siempre'}</td>
       <td class="num">${p.min_nights || '—'}</td><td class="num">${p.uses}${p.max_uses ? ' / ' + p.max_uses : ''}</td><td class="muted">${esc(p.note)}${p.no_weekend ? '<br>Solo domingo a viernes' : ''}${p.blackout ? `<br>Excepto: ${esc(p.blackout_label || p.blackout)}` : ''}</td>
       <td><label class="chk" title="Si lo desmarcas, al usar el código se quitan los demás descuentos"><input type="checkbox" data-stack="${p.id}" ${p.exclusive ? '' : 'checked'}></label></td>
       <td><label class="chk"><input type="checkbox" data-toggle="${p.id}" ${p.active ? 'checked' : ''}></label></td><td class="num"><button class="linkbtn" data-pedit="${p.id}">Editar</button> · <button class="linkbtn" data-pdel="${p.id}">Borrar</button></td></tr>`).join('')
@@ -582,7 +582,7 @@ function promoEdit(id) {
   if (p) {
     f.code.value = p.code; f.kind.value = p.kind; f.value.value = p.kind === 'fixed' ? toEuros(p.value) : p.value;
     f.min_nights.value = p.min_nights || 0; f.valid_from.value = p.valid_from || ''; f.valid_to.value = p.valid_to || '';
-    f.max_uses.value = p.max_uses || ''; f.note.value = p.note || ''; f.blackout.value = p.blackout || '';
+    f.max_uses.value = p.max_uses || ''; f.note.value = p.note || ''; f.blackout.value = p.blackout || ''; f.gifts.value = p.gifts || '';
     f.exclusive.checked = !!p.exclusive; f.no_weekend.checked = !!p.no_weekend;
     f.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }

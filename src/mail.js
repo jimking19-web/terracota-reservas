@@ -68,7 +68,7 @@ const btn = (href, label, primary = true) => `<a href="${href}" style="display:i
 
 function linesTable(b, paidLabel) {
   const lines = JSON.parse(b.breakdown || '[]');
-  const rows = lines.map(l => `<tr><td style="padding:7px 0;color:${C.ink2}">${esc(l.label)}</td><td align="right" style="padding:7px 0;white-space:nowrap;color:${l.amount < 0 ? '#3f7a3a' : C.ink2};${l.amount < 0 ? 'font-weight:700' : ''}">${money(l.amount)}</td></tr>`).join('');
+  const rows = lines.map(l => `<tr><td style="padding:7px 0;color:${C.ink2}">${esc(l.label)}</td><td align="right" style="padding:7px 0;white-space:nowrap;color:${l.amount < 0 ? '#3f7a3a' : C.ink2};${l.amount < 0 ? 'font-weight:700' : ''}">${l.type === 'gift' ? 'Regalo' : money(l.amount)}</td></tr>`).join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:${SANS};font-size:14.5px">${rows}
     <tr><td style="padding:14px 0 0;border-top:1.5px solid ${C.line};font-weight:800;font-size:16px;color:${C.ink}">${paidLabel}</td>
     <td align="right" style="padding:14px 0 0;border-top:1.5px solid ${C.line};font-weight:800;font-size:18px;color:${C.ink};white-space:nowrap">${money(b.total)}</td></tr></table>`;

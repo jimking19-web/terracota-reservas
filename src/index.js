@@ -264,6 +264,10 @@ async function publicApi(req, env, url, path) {
       }
     }
 
+    // Código con regalo: nota interna para prepararlo antes de la llegada
+    const giftLines = q.lines.filter(l => l.type === 'gift').map(l => l.label.replace(/^Regalo: /, ''));
+    if (giftLines.length) await db.prepare("UPDATE bookings SET internal_note = trim(coalesce(internal_note, '') || ' 🎁 Preparar regalo (código ' || ? || '): ' || ?) WHERE id = ?").bind(booking.promo_code, giftLines.join(', '), booking.id).run();
+
     // Vale regalo: queda apartado para esta reserva; si cubre todo, la reserva se confirma sin pasar por el pago
     if (booking.promo_code && isVoucherCode(booking.promo_code)) {
       await db.batch([
@@ -832,12 +836,15 @@ async function adminApi(req, env, url, path) {
   if ((path === '/api/admin/promos' && req.method === 'POST') || (promoId && req.method === 'PUT')) {
     const code = String(b.code || '').trim().toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return bad('Código no válido (3-30 letras/números)');
-    const value = b.kind === 'fixed' ? cents(b.value) : parseInt(b.value, 10);
-    if (!value || value <= 0 || (b.kind !== 'fixed' && value > 100)) return bad('Valor del descuento no válido');
-    const vals = [code, b.kind === 'fixed' ? 'fixed' : 'pct', value, intOrNull(b.unit_id), b.valid_from || null, b.valid_to || null, intOrNull(b.min_nights) || 0, intOrNull(b.max_uses), b.note || '', b.exclusive ? 1 : 0, b.no_weekend ? 1 : 0, String(b.blackout || '').trim() || null];
+    const gifts = String(b.gifts || '').split('\n').map(x => x.trim().slice(0, 80)).filter(Boolean).slice(0, 8).join('\n') || null;
+    const raw = String(b.value ?? '').trim();
+    const value = raw === '' ? 0 : (b.kind === 'fixed' ? cents(b.value) : parseInt(b.value, 10));
+    if (!(value >= 0) || (b.kind !== 'fixed' && value > 100)) return bad('Valor del descuento no válido');
+    if (!value && !gifts) return bad('Pon un descuento, un regalo o las dos cosas');
+    const vals = [code, b.kind === 'fixed' ? 'fixed' : 'pct', value, intOrNull(b.unit_id), b.valid_from || null, b.valid_to || null, intOrNull(b.min_nights) || 0, intOrNull(b.max_uses), b.note || '', b.exclusive ? 1 : 0, b.no_weekend ? 1 : 0, String(b.blackout || '').trim() || null, gifts];
     try {
-      if (promoId) await db.prepare('UPDATE promo_codes SET code=?, kind=?, value=?, unit_id=?, valid_from=?, valid_to=?, min_nights=?, max_uses=?, note=?, exclusive=?, no_weekend=?, blackout=? WHERE id = ?').bind(...vals, Number(promoId)).run();
-      else await db.prepare('INSERT INTO promo_codes (code, kind, value, unit_id, valid_from, valid_to, min_nights, max_uses, note, exclusive, no_weekend, blackout) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(...vals).run();
+      if (promoId) await db.prepare('UPDATE promo_codes SET code=?, kind=?, value=?, unit_id=?, valid_from=?, valid_to=?, min_nights=?, max_uses=?, note=?, exclusive=?, no_weekend=?, blackout=?, gifts=? WHERE id = ?').bind(...vals, Number(promoId)).run();
+      else await db.prepare('INSERT INTO promo_codes (code, kind, value, unit_id, valid_from, valid_to, min_nights, max_uses, note, exclusive, no_weekend, blackout, gifts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(...vals).run();
     } catch { return bad('Ese código ya existe'); }
     return json({ ok: true });
   }

@@ -171,6 +171,7 @@ button.sb-field:hover { background: var(--sand); }
 .sum-lines { margin: 16px 0; }
 .sum-lines .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14.5px; color: var(--ink-2); }
 .sum-lines .row.discount span:last-child, .sum-lines .row.promo span:last-child { color: #3f7a3a; font-weight: 600; }
+.sum-lines .row.gift span { color: #b5573b; font-weight: 600; }
 .sum-lines .row.total { border-top: 1.5px solid var(--line); margin-top: 8px; padding-top: 14px; color: var(--ink); font-weight: 800; font-size: 17px; }
 .sum-lines details { font-size: 13px; color: var(--muted); }
 .sum-lines details ul { list-style: none; padding: 0; margin: 6px 0 0; columns: 2; }

@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS promo_codes (
   exclusive INTEGER NOT NULL DEFAULT 0,  -- 1 = no se acumula con otros descuentos
   no_weekend INTEGER NOT NULL DEFAULT 0, -- 1 = no vale si la estancia incluye noche de viernes o sábado
   blackout TEXT,                         -- noches excluidas: "2026-12-04..2026-12-07, 2026-12-24"
-  blackout_label TEXT                    -- cómo se explica al huésped (p. ej. "puente de diciembre, Nochebuena y Reyes")
+  blackout_label TEXT,                   -- cómo se explica al huésped (p. ej. "puente de diciembre, Nochebuena y Reyes")
+  gifts TEXT                             -- regalos incluidos, uno por línea ("Botella de vino", "Leña extra")
 );
 
 CREATE TABLE IF NOT EXISTS bookings (
@@ -221,6 +222,8 @@ CREATE TABLE IF NOT EXISTS campaigns (
 -- ALTER TABLE bookings ADD COLUMN pay_method TEXT;      (dic 2026, SumUp; ya aplicado)
 -- ALTER TABLE bookings ADD COLUMN sumup_checkout TEXT;
 -- ALTER TABLE bookings ADD COLUMN sumup_payment TEXT;
+
+-- ALTER TABLE promo_codes ADD COLUMN gifts TEXT;      (dic 2026, códigos con regalo)
 
 -- Vales regalo (por noches, sin fecha)
 CREATE TABLE IF NOT EXISTS vouchers (

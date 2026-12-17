@@ -388,7 +388,7 @@ function renderSummary() {
   if (q?.ok && state.promo) { if (q.promo) { pm.textContent = q.promo.startsWith('REGALO-') ? `Vale regalo ${q.promo} aplicado` : `Código ${q.promo} aplicado`; pm.classList.add('ok'); } else if (q.promoError) { pm.textContent = q.promoError; pm.classList.add('err'); } }
   renderExtras(q);
   if (q?.ok) {
-    $('#sumLines').innerHTML = q.lines.map(l => `<div class="row ${l.type}"><span>${esc(l.label)}</span><span>${eur(l.amount, 2)}</span></div>`).join('')
+    $('#sumLines').innerHTML = q.lines.map(l => `<div class="row ${l.type}"><span>${esc(l.label)}</span><span>${l.type === 'gift' ? 'Regalo' : eur(l.amount, 2)}</span></div>`).join('')
       + `<div class="row total"><span>Total</span><span>${eur(q.total, 2)}</span></div>`
       + giftLine(q.nights)
       + (q.deposit > 0 ? `<div class="deposit-note"><b>Fianza ${eur(q.deposit)}</b> · no se cobra: se retiene en tu tarjeta el día antes de llegar y se libera automáticamente tras la salida.</div>` : '')
