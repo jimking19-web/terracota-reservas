@@ -403,6 +403,20 @@ async function publicApi(req, env, url, path) {
   return null;
 }
 
+// ---------- límite de intentos de contraseña del panel ----------
+// 10 intentos fallidos por conexión y 20 en total cada 15 minutos; así no se pueden probar contraseñas sin fin.
+async function demasiados(db, ip) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS login_fallos (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)').run();
+  const now = Date.now();
+  const r = await db.prepare("SELECT k, n, exp FROM login_fallos WHERE k IN (?, 'todos')").bind('ip|' + ip).all();
+  return r.results.some(x => x.exp > now && x.n >= (x.k === 'todos' ? 20 : 10));
+}
+async function anotarFallo(db, ip) {
+  const now = Date.now(), exp = now + 15 * 60000;
+  for (const k of ['ip|' + ip, 'todos'])
+    await db.prepare('INSERT INTO login_fallos (k, n, exp) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN exp < ?3 THEN 1 ELSE n + 1 END, exp = CASE WHEN exp < ?3 THEN ?2 ELSE exp END').bind(k, exp, now).run();
+}
+
 // ---------- API del panel ----------
 async function adminApi(req, env, url, path) {
   const db = env.DB;
@@ -419,7 +433,9 @@ async function adminApi(req, env, url, path) {
   if (path === '/api/admin/setup' && req.method === 'POST') {
     const { code, password } = await body(req);
     if (hasPassword) return bad('La contraseña ya está creada', 409);
-    if (!env.SETUP_CODE || !code || !(await safeEqual(String(code).trim().toUpperCase(), env.SETUP_CODE))) { await new Promise(r => setTimeout(r, 800)); return bad('Código de activación incorrecto', 401); }
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (await demasiados(db, ip)) return bad('Demasiados intentos. Espera 15 minutos.', 429);
+    if (!env.SETUP_CODE || !code || !(await safeEqual(String(code).trim().toUpperCase(), env.SETUP_CODE))) { await anotarFallo(db, ip); await new Promise(r => setTimeout(r, 800)); return bad('Código de activación incorrecto', 401); }
     if (!password || String(password).length < 8) return bad('La contraseña debe tener al menos 8 caracteres');
     await setSetting(db, 'admin_hash', await hashPassword(String(password)));
     await setSetting(db, 'setup_code', null);
@@ -428,8 +444,10 @@ async function adminApi(req, env, url, path) {
   if (path === '/api/admin/login' && req.method === 'POST') {
     const { password } = await body(req);
     if (!hasPassword) return bad('Primero crea tu contraseña', 409);
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (await demasiados(db, ip)) return bad('Demasiados intentos. Espera 15 minutos y vuelve a probar.', 429);
     const ok = env.ADMIN_PASSWORD ? await safeEqual(String(password || ''), env.ADMIN_PASSWORD) : await checkPassword(String(password || ''), env.ADMIN_HASH);
-    if (!ok) { await new Promise(r => setTimeout(r, 800)); return bad('Contraseña incorrecta', 401); }
+    if (!ok) { await anotarFallo(db, ip); await new Promise(r => setTimeout(r, 800)); return bad('Contraseña incorrecta', 401); }
     return newSession();
   }
   if (path === '/api/admin/logout') {

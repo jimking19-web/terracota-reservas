@@ -247,3 +247,6 @@ CREATE TABLE IF NOT EXISTS ig_cola (usuario TEXT PRIMARY KEY, origen TEXT, anadi
 CREATE TABLE IF NOT EXISTS ig_seguidas (usuario TEXT PRIMARY KEY, origen TEXT, fecha TEXT DEFAULT (datetime('now')), me_sigue INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS ig_comentarios (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT DEFAULT (datetime('now')), usuario TEXT, post_url TEXT UNIQUE, texto TEXT);
 CREATE TABLE IF NOT EXISTS ig_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT DEFAULT (datetime('now')), tema TEXT, foto_id INTEGER, texto TEXT, estado TEXT DEFAULT 'preparada');
+
+-- Intentos fallidos de entrar en el panel (límite contra quien prueba contraseñas). El programa la crea solo si falta.
+CREATE TABLE IF NOT EXISTS login_fallos (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL);
