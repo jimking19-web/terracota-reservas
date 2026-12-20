@@ -10,6 +10,8 @@ carrusel.json = {
     {"tipo": "cierre", "titulo": "¿Te guardas el plan?", "lineas": ["Reserva directa en la web", "enlace en la bio"]}
   ]
 }
+Portada con foto real: añade "foto": <id> (o "imagen") a la diapositiva "portada" y sale la foto a sangre,
+oscurecida, con el título en blanco encima. Úsalo a menudo para variar la cuadrícula del perfil.
 "foto" = id de foto de la web (/foto/<id>); "imagen" = ruta a una imagen propia.
 "dibujo" = vasija, vino, chimenea, cascada, arcos, noche, lena, banera, vela, siesta (tools/pegatinas).
 Salida: 01.jpg, 02.jpg… (JPG RGB). Máximo 10 diapositivas (límite de Instagram).
@@ -67,6 +69,24 @@ def lines(d, x, y, text, f, fill_, gap, anchor='la'):
 def numero(d, i, n, color):
     d.text((W - 70, H - 64), f'{i}/{n}', font=font('sansb', 26), fill=color, anchor='rm')
 
+def portada_foto(s, i, n, tmp):
+    im = fill(foto(s, tmp, i), W, H).convert('RGBA')
+    sh = Image.new('L', (W, H), 0); ds = ImageDraw.Draw(sh)
+    for y in range(H):
+        k = max(0.0, 1 - abs(y - 720) / 560)
+        ds.line((0, y, W, y), fill=int(60 + 130 * k))
+    im = Image.composite(Image.new('RGBA', (W, H), (25, 14, 8, 255)), im, sh)
+    d = ImageDraw.Draw(im)
+    st = disco(s.get('dibujo'), 170) if s.get('dibujo') else None
+    if st: im.alpha_composite(st, ((W - st.width) // 2, 410))
+    d.text((W // 2, 640), s.get('etiqueta', 'TERRACOTA SUITES'), font=font('sansb', 32), fill=(245, 205, 175), anchor='mm')
+    for j, l in enumerate(s['titulo'].split('\n')):
+        d.text((W // 2, 760 + j * 104), l, font=font('serif', 88), fill=CREMA, anchor='mm', stroke_width=2, stroke_fill=(30, 15, 8))
+    d.text((W // 2 - 30, H - 110), 'desliza', font=font('sans', 30), fill=CREMA, anchor='mm')
+    ax = W // 2 + 40; d.line((ax, H - 110, ax + 44, H - 110), fill=CREMA, width=3)
+    d.line((ax + 32, H - 120, ax + 44, H - 110, ax + 32, H - 100), fill=CREMA, width=3)
+    return im.convert('RGB')
+
 def portada(s, i, n):
     im = Image.new('RGB', (W, H), BARRO); d = ImageDraw.Draw(im)
     for k in range(0, W, 36):  # bandas finas tipo grabado
@@ -120,7 +140,7 @@ def main(spec, out):
     os.makedirs(out, exist_ok=True); tmp = tempfile.mkdtemp(); n = len(sl)
     for i, s in enumerate(sl, 1):
         t = s.get('tipo', 'foto')
-        im = portada(s, i, n) if t == 'portada' else lista(s, i, n) if t == 'lista' else cierre(s, i, n) if t == 'cierre' else diapo_foto(s, i, n, tmp)
+        im = (portada_foto(s, i, n, tmp) if (s.get('foto') or s.get('imagen')) else portada(s, i, n)) if t == 'portada' else lista(s, i, n) if t == 'lista' else cierre(s, i, n) if t == 'cierre' else diapo_foto(s, i, n, tmp)
         im.convert('RGB').save(f'{out}/{i:02d}.jpg', quality=88)
     print(out, n, 'diapositivas')
 

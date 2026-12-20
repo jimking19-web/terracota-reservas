@@ -10,8 +10,12 @@ reel.json = {
   "pasos": [{"foto": 103, "texto": "Frase corta.\\nSegunda línea."},          # foto de la web (/foto/<id>)
             {"imagen": "/ruta/vale.png", "texto": "…"}],                     # o una imagen propia (p. ej. el vale)
   "cierre": ["Línea grande", "línea", "LÍNEA EN NEGRITA", "…"],
-  "dibujo": "chimenea"                                                        # opcional, ver abajo
+  "dibujo": "chimenea",                                                       # opcional, ver abajo
+  "portada_foto": 140                                                         # opcional: portada con FOTO REAL a sangre
 }
+"portada_foto" (opcional) = id de foto de la web (o ruta a una imagen): la portada pasa a ser esa foto real a
+sangre, oscurecida en el centro, con el texto de "portada" en blanco encima (sin círculo de dibujito). Úsala
+a menudo para que la cuadrícula del perfil no sea siempre de tarjetas de color.
 "dibujo" (opcional, recomendado) = dibujito de tools/pegatinas: vasija, vino, chimenea, cascada, arcos,
 noche, lena, banera, vela, siesta. El del reel sale en la portada (en un círculo) y cada paso puede
 llevar el suyo ("dibujo" dentro del paso; si no, usa el del reel). El cierre lleva el sello.
@@ -123,6 +127,24 @@ def card(style, lines, closing=False, dibujo=None):
             f = font('mono', 44) if j == 0 else font('monob' if style != 'postal' else 'sansb', 34)
             d.text((W // 2, 780 + j * 78), l, font=f, fill=fg if j == 0 else accent, anchor='mm')
     return im
+
+
+def photo_card(img, lines, dibujo=None):
+    """Portada con foto real a sangre y texto blanco en el centro (zona segura de la cuadrícula)."""
+    im = fill(img, W, H).convert('RGBA')
+    sh = Image.new('L', (W, H), 0); ds = ImageDraw.Draw(sh)
+    for y in range(H):  # oscurece más la franja central donde va el texto
+        k = max(0.0, 1 - abs(y - 800) / 620)
+        ds.line((0, y, W, y), fill=int(70 + 120 * k))
+    im = Image.composite(Image.new('RGBA', (W, H), (20, 14, 10, 255)), im, sh)
+    d = ImageDraw.Draw(im)
+    small, big = lines[0], lines[1:]
+    st = disco(dibujo, 160) if dibujo else None
+    if st: im.alpha_composite(st, (W // 2 - 80, 470))
+    d.text((W // 2, 680), small, font=font('monob', 36), fill=(245, 214, 190), anchor='mm', stroke_width=1, stroke_fill=(30, 20, 15))
+    for j, l in enumerate(big):
+        d.text((W // 2, 810 + j * 112), l, font=font('serif', 86), fill=(255, 250, 244), anchor='mm', stroke_width=2, stroke_fill=(30, 20, 15))
+    return im.convert('RGB')
 
 
 # ---------- pasos ----------
@@ -250,7 +272,9 @@ def main(spec_path, out):
     style = spec.get('estilo', 'terracota'); preset = spec.get('musica', 'calma')
     assert style in ('terracota', 'postal', 'marco'), style
     tmp = tempfile.mkdtemp(); clips = []
-    card(style, spec['portada'], dibujo=spec.get('dibujo')).save(f'{tmp}/portada.png'); still(f'{tmp}/portada.png', 2.4, f'{tmp}/c00.mp4', fade_out=True); clips.append(f'{tmp}/c00.mp4')
+    pf = spec.get('portada_foto')
+    cover = photo_card(load({'imagen': pf} if isinstance(pf, str) else {'foto': pf}, tmp, 0), spec['portada'], spec.get('dibujo')) if pf else card(style, spec['portada'], dibujo=spec.get('dibujo'))
+    cover.save(f'{tmp}/portada.png'); still(f'{tmp}/portada.png', 2.4, f'{tmp}/c00.mp4', fade_out=True); clips.append(f'{tmp}/c00.mp4')
     for i, paso in enumerate(spec['pasos'], 1):
         label = spec.get('etiqueta', 'TERRACOTA SUITES').replace('{i}', str(i))
         bg, ov, moving = step_frames(style, load(paso, tmp, i), label, paso['texto'], paso.get('dibujo') or spec.get('dibujo'), i)
