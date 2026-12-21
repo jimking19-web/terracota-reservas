@@ -6,7 +6,11 @@ capitulo.json = {"numero": 1, "titulo": "La chimenea", "siguiente": "La bañera"
                  "pasos": [{"foto": 120, "texto": "Coge dos troncos.\nLos más secos.", "dibujo": "lena"}, ...]}
 "dibujo" (opcional) = nombre de un PNG de tools/pegatinas (vasija, vino, chimenea, cascada, arcos,
 noche, lena, banera, vela, siesta). Si un paso no lo lleva, usa el del capítulo.
-Las fotos se descargan de la web de reservas (/foto/<id>). Música suave generada (sin derechos).
+Las fotos se descargan de la web de reservas (/foto/<id>). Un paso también puede llevar "imagen" (ruta a una foto,
+relativa a la carpeta tools, p. ej. "fotos-archivo/salto-del-usero.jpg") y "credito" (autor y licencia, que se ve en
+pequeño arriba de la foto; obligatorio con fotos de archivo, ver fotos-archivo/CREDITOS.md). "x" (0 a 1, opcional) elige
+qué parte de una foto apaisada se ve: 0 izquierda, 0.5 centro, 1 derecha.
+Música suave generada (sin derechos).
 Necesita: Python 3 + Pillow, ffmpeg. El resultado pesa < 3,8 MB para poder subirlo a Instagram.
 """
 import json, os, subprocess, sys, tempfile
@@ -46,11 +50,13 @@ def disco(name, size):
 def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-def cover(path):
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+
+def cover(path, fx=0.5):
     im = Image.open(path).convert('RGB'); w, h = im.size
     tw, th = int(W * 1.12), int(H * 1.12)
-    s = max(tw / w, th / h); im = im.resize((int(w * s) + 1, int(h * s) + 1)); w, h = im.size
-    l, t = (w - tw) // 2, (h - th) // 2
+    s = max(tw / w, th / h); im = im.resize((int(w * s) + 1, int(h * s) + 1), Image.LANCZOS); w, h = im.size
+    l, t = int((w - tw) * fx), (h - th) // 2
     return im.crop((l, t, l + tw, t + th))
 
 def main(spec_path, out):
@@ -69,10 +75,18 @@ def main(spec_path, out):
     run(['ffmpeg', '-y', '-loop', '1', '-t', '2.2', '-i', f'{tmp}/portada.png', '-vf', 'fade=out:st=1.9:d=0.3,format=yuv420p', '-r', '30', '-c:v', 'libx264', '-crf', '28', f'{tmp}/c00.mp4'])
     clips.append(f'{tmp}/c00.mp4')
     for i, paso in enumerate(spec['pasos'], 1):
-        src = f"{tmp}/f{i}.jpg"
-        run(['curl', '-sfL', '-A', 'Mozilla/5.0 (Terracota reel)', '-o', src, f"{WEB}/foto/{paso['foto']}"])
-        cover(src).save(f'{tmp}/bg{i}.png')
+        if paso.get('imagen'):
+            src = os.path.join(TOOLS, paso['imagen'])
+        else:
+            src = f"{tmp}/f{i}.jpg"
+            run(['curl', '-sfL', '-A', 'Mozilla/5.0 (Terracota reel)', '-o', src, f"{WEB}/foto/{paso['foto']}"])
+        cover(src, paso.get('x', 0.5)).save(f'{tmp}/bg{i}.png')
         ov = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
+        if paso.get('credito'):
+            cf = font(MONO, 24); txt = 'Foto: ' + paso['credito']
+            l, t, r, b = d.textbbox((W // 2, 230), txt, font=cf, anchor='mm')
+            d.rounded_rectangle((l - 18, t - 10, r + 18, b + 10), radius=16, fill=(0, 0, 0, 110))
+            d.text((W // 2, 230), txt, font=cf, fill=(255, 255, 255, 230), anchor='mm')
         lines = paso['texto'].count('\n') + 1
         y0 = 1330; y1 = y0 + 150 + lines * 64
         d.rectangle((90, y0, 990, y1), fill=PAPER + (236,))

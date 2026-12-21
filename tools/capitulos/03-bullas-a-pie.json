@@ -1,0 +1,49 @@
+{
+ "numero": 3,
+ "titulo": "Bullas a pie",
+ "dibujo": "cascada",
+ "pasos": [
+  {
+   "imagen": "fotos-archivo/bullas-vista.jpg",
+   "credito": "Jgomez53 · Dominio público",
+   "texto": "Sal de la suite.\nSin prisa y sin mapa.",
+   "dibujo": "vasija"
+  },
+  {
+   "imagen": "fotos-archivo/castillo-don-fabio.jpg",
+   "credito": "Lili sanz · CC BY-SA 3.0",
+   "x": 0.4,
+   "texto": "Pasa por el Castillo\nde Don Fabio. Míralo.\nSigue andando.",
+   "dibujo": "arcos"
+  },
+  {
+   "imagen": "fotos-archivo/almendros-en-flor.jpg",
+   "credito": "Werner Wilmes · CC BY 2.0",
+   "texto": "Busca los almendros.\nEn febrero, en flor.",
+   "dibujo": "siesta"
+  },
+  {
+   "imagen": "fotos-archivo/salto-del-usero-pozas.jpg",
+   "credito": "S. Foulquié Romero · CC BY-SA 4.0",
+   "texto": "Baja hasta el\nSalto del Usero.",
+   "dibujo": "cascada"
+  },
+  {
+   "imagen": "fotos-archivo/salto-del-usero.jpg",
+   "credito": "Pedro J Pacheco · CC BY-SA 4.0",
+   "texto": "Siéntate en una piedra.\nEscucha el agua.",
+   "dibujo": "cascada"
+  },
+  {
+   "imagen": "fotos-archivo/uva-monastrell.jpg",
+   "credito": "Bullerosdemurcia · CC BY-SA 3.0",
+   "texto": "Vuelve entre viñas.\nAquí manda la Monastrell.",
+   "dibujo": "vino"
+  },
+  {
+   "foto": 121,
+   "texto": "Vuelve a la suite.\nYa has hecho bastante.",
+   "dibujo": "siesta"
+  }
+ ]
+}
