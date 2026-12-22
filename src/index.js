@@ -1,4 +1,6 @@
 // Terracota Suites · Worker principal (web + API + panel + tareas programadas)
+import { legalPage } from './legal.js';
+import { renderHome } from './seo.js';
 import { addDays, diffDays, isDate, todayMadrid } from './dates.js';
 import { calendar, getUnit, loadContext, night, quote, money } from './pricing.js';
 import { exportIcal, syncAll, syncFeed } from './ical.js';
@@ -1006,6 +1008,23 @@ export default {
         const unit = await env.DB.prepare('SELECT * FROM units WHERE ical_token = ?').bind(m[1]).first();
         if (!unit) return new Response('No encontrado', { status: 404 });
         return new Response(await exportIcal(env.DB, unit, url.host), { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' } });
+      }
+      if (path === '/privacidad') {
+        env = await withConfig(env);
+        return new Response(legalPage(await getSettings(env.DB), { stripe: !!env.STRIPE_SECRET_KEY, sumup: sumupOn(env) }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } });
+      }
+      if (path === '/' && req.method === 'GET') {
+        // Si algo falla al completar la portada, se sirve la página normal: la web de reservas nunca se cae por esto.
+        try {
+          const [s, unit, photos] = await Promise.all([
+            getSettings(env.DB),
+            env.DB.prepare('SELECT base_price FROM units WHERE active = 1 ORDER BY sort, id').first(),
+            env.DB.prepare('SELECT id FROM photos ORDER BY sort, id LIMIT 5').all(),
+          ]);
+          const h = new Headers(req.headers); h.delete('If-None-Match'); h.delete('If-Modified-Since');
+          const res = await env.ASSETS.fetch(new Request(req.url, { headers: h }));
+          if (res.ok) return renderHome(res, { s, unit, photos: photos.results, origin: url.origin });
+        } catch (e) { console.log('portada', e.message); }
       }
       return env.ASSETS.fetch(req);
     } catch (e) {

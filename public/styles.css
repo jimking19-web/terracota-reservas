@@ -416,3 +416,13 @@ html:has(body.has-topbar) { scroll-padding-top: 118px; }
 .paymethod input { accent-color: var(--terra); margin-top: 4px; }
 .paymethod span { display: grid; line-height: 1.35; }
 .paymethod small { color: var(--muted); font-size: 13px; }
+
+/* Privacidad */
+.privacy-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+.privacy-note a, .footer a { color: inherit; text-decoration: underline; }
+.legal-page { max-width: 720px; margin: 0 auto; padding: 40px 22px 80px; line-height: 1.7; }
+.legal-page h1 { margin: 18px 0 8px; }
+.legal-page h2 { font-size: 19px; margin: 32px 0 8px; }
+.legal-page a { color: var(--terra); text-decoration: underline; }
+.legal-page ul { padding-left: 20px; }
+.legal-page li { margin-bottom: 10px; }

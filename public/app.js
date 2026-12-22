@@ -56,7 +56,6 @@ function fillSettings(s) {
     if (k === 'site_name_short') el.textContent = (s.site_name || 'Terracota').split(' ')[0];
     else if (s[k] != null) el.textContent = s[k];
   });
-  document.title = `${s.site_name} · ${s.address}`;
   const lines = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean);
   $('#description').innerHTML = String(s.description || '').split(/\n\s*\n/).map(p => `<p>${esc(p)}</p>`).join('');
   const welcome = Number(String(s.welcome_amount || '0').replace(',', '.'));
@@ -573,11 +572,7 @@ async function init() {
   renderUnitsPicker();
   bind();
   renderSummary();
-  // JSON-LD para Google
-  const s = site.settings;
-  const ld = { '@context': 'https://schema.org', '@type': 'LodgingBusiness', name: s.site_name, description: s.intro, address: { '@type': 'PostalAddress', addressLocality: 'Bullas', addressRegion: 'Murcia', addressCountry: 'ES' },
-    telephone: s.phone || undefined, email: s.email || undefined, url: location.origin, image: site.photos.slice(0, 5).map(p => `${location.origin}/foto/${p.id}`), checkinTime: s.checkin_time, checkoutTime: s.checkout_time };
-  const sc = document.createElement('script'); sc.type = 'application/ld+json'; sc.textContent = JSON.stringify(ld); document.head.appendChild(sc);
+  // Los datos para Google (JSON-LD) los pone el servidor: src/seo.js
   await loadCalendar();
   // Enlace con fechas (p. ej. desde el email de «reserva a medias»): ?entrada=AAAA-MM-DD&salida=AAAA-MM-DD&huespedes=2
   const qp = new URLSearchParams(location.search);

@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /api/admin/
+
+Sitemap: https://terracota-reservas.podium-cloud.workers.dev/sitemap.xml
