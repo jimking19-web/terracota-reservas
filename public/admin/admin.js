@@ -494,6 +494,8 @@ async function renderViajeros() {
     stays.push({ key: 'b' + b.id, checkin: b.checkin, checkout: b.checkout, canal: `Web · ${b.ref}`, titular: b.name, guests: b.guests, phone: b.phone, email: b.email, booking: b, r });
   }
   for (const e of l.external.filter(x => x.unit_id === unitId)) {
+    // Booking junta varias reservas seguidas en un solo bloque: si ya hay registros dentro de esas fechas, salen ellos y no el bloque
+    if (regCache.some(x => !x.booking_id && x.unit_id === e.unit_id && x.checkin >= e.start_date && x.checkout <= e.end_date && !(x.checkin === e.start_date && x.checkout === e.end_date))) continue;
     const r = regCache.find(x => !x.booking_id && x.unit_id === e.unit_id && x.checkin === e.start_date && x.checkout === e.end_date);
     const origen = /booking/i.test(e.feed_name) ? 'booking' : /airbnb/i.test(e.feed_name) ? 'airbnb' : 'otro';
     stays.push({ key: 'e' + e.start_date, checkin: e.start_date, checkout: e.end_date, canal: e.feed_name, origen, titular: r?.titular || '', detalle: e.summary, phone: r?.telefono, r });

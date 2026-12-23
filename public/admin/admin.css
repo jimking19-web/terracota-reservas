@@ -210,3 +210,14 @@ textarea { resize: vertical; }
 
 a.btn { color: inherit; text-decoration: none; }
 #regTable td:nth-child(-n+2), #regPast td:nth-child(-n+2) { white-space: nowrap; }
+/* Registro de viajeros en el móvil: cada estancia como una ficha, sin tabla que se salga de la pantalla */
+@media (max-width: 760px) {
+  #regTable thead, #regPast thead { display: none; }
+  #regTable, #regPast, #regTable tbody, #regPast tbody { display: block; width: 100%; }
+  #regTable tr, #regPast tr { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  #regTable td, #regPast td { display: block; padding: 0; border: 0; }
+  #regTable td:nth-child(1)::after, #regPast td:nth-child(1)::after { content: ' →'; }
+  #regTable td:nth-child(3), #regPast td:nth-child(3) { flex-basis: 100%; }
+  #regTable td:nth-child(n+5), #regPast td:nth-child(n+5) { flex-basis: 100%; }
+  #regTable .row-btns .btn, #regPast .row-btns .btn { flex: 1 1 auto; }
+}
