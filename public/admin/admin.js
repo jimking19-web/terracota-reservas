@@ -80,7 +80,7 @@ function go(tab) {
   $('#title').textContent = $(`#tabs [data-tab="${tab}"]`).textContent.replace(/\d+$/, '').trim().replace(/^[^\wÁÉÍÓÚáéíóú]+/, '');
   $('.side').classList.remove('open');
   history.replaceState(null, '', '#' + tab);
-  ({ clientes: renderClientes, visitas: renderVisits, inicio: renderHome, calendario: renderCal, reservas: loadBookings, tarifas: renderTarifas, codigos: renderPromos, sincro: renderSync, web: renderWeb, pagos: renderPagos })[tab]?.();
+  ({ clientes: renderClientes, visitas: renderVisits, inicio: renderHome, calendario: renderCal, reservas: loadBookings, viajeros: renderViajeros, tarifas: renderTarifas, codigos: renderPromos, sincro: renderSync, web: renderWeb, pagos: renderPagos })[tab]?.();
 }
 $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
 document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) go(g.dataset.goto); });
@@ -328,6 +328,7 @@ async function openBooking(id, cache) {
       ${b.email ? `<a class="btn" href="mailto:${esc(b.email)}?subject=${encodeURIComponent('Tu reserva ' + b.ref)}">Email</a>` : ''}
       ${b.phone ? `<a class="btn" href="https://wa.me/${esc(b.phone.replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}" target="_blank">WhatsApp</a>` : ''}
     </div>
+    ${!isBlock && b.status === 'confirmed' ? '<div id="regBox" style="margin-top:12px"></div>' : ''}
     ${!isBlock && b.status === 'confirmed' && S.settings.review_message ? reviewBlock(b) : ''}
     ${b.stripe_payment && b.status === 'confirmed' ? '<p class="hint">Si cancelas una reserva pagada, haz el reembolso (total o parcial) desde Stripe con el enlace de arriba.</p>' : ''}
     ${b.sumup_payment && b.status === 'confirmed' ? '<p class="hint">Pagada con SumUp: si cancelas, haz el reembolso desde la app SumUp Business (Ventas → busca el pago → Reembolsar).</p>' : ''}
@@ -347,6 +348,7 @@ async function openBooking(id, cache) {
     toast(r.mailed ? 'Reserva confirmada y email enviado' : r.mailError ? 'Confirmada, pero el email falló: ' + r.mailError : 'Reserva confirmada', !!r.mailError); after();
   });
   bindDeposit(b, after); bindPayLink(b);
+  if ($('#regBox')) regBookingBox(b);
   $$('[data-copy-review]').forEach(bt => bt.onclick = async () => { try { await navigator.clipboard.writeText(reviewText(b)); toast('Mensaje copiado'); } catch { toast('No se pudo copiar', true); } });
   $('#bMail') && ($('#bMail').onclick = async () => { const bt = $('#bMail'); bt.disabled = true; bt.textContent = 'Enviando…'; if (await act(api(`/api/admin/bookings/${b.id}/email`, 'POST'), 'Email enviado a ' + b.email)) after(); else { bt.disabled = false; bt.textContent = 'Reenviar confirmación'; } });
   $('#bInvoice') && ($('#bInvoice').onclick = async () => { const w = window.open('', '_blank'); const r = await api(`/api/admin/bookings/${b.id}/invoice`, 'POST'); if (!r.ok) { w && w.close(); return toast(r.error, true); } if (w) w.location = r.url; else location.href = r.url; });
@@ -431,6 +433,130 @@ function showPayLink(b) {
   <div class="drawer-b"><p>Envía este enlace al cliente. Cuando pague, la reserva se confirma sola y le llega el email de confirmación.</p>${payLinkBlock(b)}</div>`;
   const m = $('#modal'); m.querySelector('[data-close]').onclick = () => m.close();
   bindPayLink(b); if (!m.open) m.showModal();
+}
+
+// ---------- REGISTRO DE VIAJEROS ----------
+const REG_ORIGEN = { web: 'Web', directa: 'Directa', booking: 'Booking', airbnb: 'Airbnb', otro: 'Otro' };
+const waNum = p => String(p || '').replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1');
+function regMessage(r) {
+  const n = (r.titular || '').trim().split(/\s+/)[0];
+  return `¡Hola${n ? ' ' + n : ''}! Para vuestra estancia en Terracota Suites del ${fd(r.checkin, { day: 'numeric', month: 'long' })} al ${fd(r.checkout, { day: 'numeric', month: 'long' })}, la ley nos obliga a registrar a todos los viajeros. ¿Podéis rellenar este formulario antes de llegar? Son 2 minutos por persona:\n${r.url}\n\nHi! Spanish law requires us to register all guests before arrival. Please fill in this form (English available):\n${r.url}\n\n¡Gracias!`;
+}
+const regState = r => !r ? '<span class="tag t-bloqueo">Sin enlace</span>' : r.estado === 'completado' ? `<span class="tag t-confirmed">Completado · ${r.n} ${r.n === 1 ? 'viajero' : 'viajeros'}</span>` : `<span class="tag t-pending">${r.enviado_at ? 'Enviado, sin rellenar' : 'Enlace creado'}</span>`;
+function regButtons(r) {
+  if (!r) return '';
+  const msg = regMessage(r);
+  return `<button class="btn" type="button" data-reg-copy="${r.id}">Copiar mensaje</button>
+    ${r.telefono ? `<a class="btn" target="_blank" data-reg-sent="${r.id}" href="https://wa.me/${esc(waNum(r.telefono))}?text=${encodeURIComponent(msg)}">WhatsApp</a>` : ''}
+    ${r.email ? `<a class="btn" data-reg-sent="${r.id}" href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Registro de viajeros · Terracota Suites')}&body=${encodeURIComponent(msg)}">Email</a>` : ''}
+    ${r.estado === 'completado' ? `<button class="btn primary" type="button" data-reg-view="${r.id}">Ver datos</button>` : ''}`;
+}
+let regCache = [];
+function bindReg(after) {
+  $$('[data-reg-copy]').forEach(bt => bt.onclick = async () => {
+    const r = regCache.find(x => x.id === Number(bt.dataset.regCopy));
+    try { await navigator.clipboard.writeText(regMessage(r)); toast('Mensaje copiado: pégalo en WhatsApp, Booking o Airbnb'); } catch { prompt('Copia este enlace:', r.url); }
+    if (!r.enviado_at) { await api(`/api/admin/registros/${r.id}`, 'PATCH', { enviado: true }); r.enviado_at = 'ya'; after && after(); }
+  });
+  $$('[data-reg-sent]').forEach(a => a.addEventListener('click', () => { const r = regCache.find(x => x.id === Number(a.dataset.regSent)); if (r && !r.enviado_at) api(`/api/admin/registros/${r.id}`, 'PATCH', { enviado: true }); }));
+  $$('[data-reg-view]').forEach(bt => bt.onclick = () => regView(Number(bt.dataset.regView)));
+}
+async function regCreate(payload) {
+  const r = await act(api('/api/admin/registros', 'POST', payload));
+  if (!r) return null;
+  const reg = { ...r.registro, n: 0, email: payload.email || '' };
+  regCache = regCache.filter(x => x.id !== reg.id).concat(reg);
+  return reg;
+}
+async function regBookingBox(b) {
+  const box = $('#regBox');
+  const l = await api('/api/admin/registros');
+  regCache = l.registros || [];
+  let r = regCache.find(x => x.booking_id === b.id);
+  const paint = () => {
+    if (r) r.email = b.email;
+    box.innerHTML = `<b>Registro de viajeros</b> ${regState(r)}<div class="row-btns" style="margin-top:6px">${r ? regButtons(r) : '<button class="btn" type="button" id="regMake">Crear enlace de registro</button>'}</div>`;
+    $('#regMake') && ($('#regMake').onclick = async () => { r = await regCreate({ booking_id: b.id, email: b.email }); if (r) { paint(); toast('Enlace creado'); } });
+    bindReg(paint);
+  };
+  paint();
+}
+async function renderViajeros() {
+  const l = await api('/api/admin/registros');
+  if (l.ok === false) return toast(l.error, true);
+  regCache = l.registros;
+  const today = S.today;
+  const stays = [];
+  for (const b of l.bookings.filter(x => x.unit_id === unitId)) {
+    const r = regCache.find(x => x.booking_id === b.id);
+    if (r) r.email = b.email;
+    stays.push({ key: 'b' + b.id, checkin: b.checkin, checkout: b.checkout, canal: `Web · ${b.ref}`, titular: b.name, guests: b.guests, phone: b.phone, email: b.email, booking: b, r });
+  }
+  for (const e of l.external.filter(x => x.unit_id === unitId)) {
+    const r = regCache.find(x => !x.booking_id && x.unit_id === e.unit_id && x.checkin === e.start_date && x.checkout === e.end_date);
+    const origen = /booking/i.test(e.feed_name) ? 'booking' : /airbnb/i.test(e.feed_name) ? 'airbnb' : 'otro';
+    stays.push({ key: 'e' + e.start_date, checkin: e.start_date, checkout: e.end_date, canal: e.feed_name, origen, titular: r?.titular || '', detalle: e.summary, phone: r?.telefono, r });
+  }
+  // registros sueltos (otras fechas) que no casan con nada
+  for (const r of regCache.filter(x => !x.booking_id && x.unit_id === unitId && !stays.some(s => s.r === x))) stays.push({ key: 'r' + r.id, checkin: r.checkin, checkout: r.checkout, canal: REG_ORIGEN[r.origen] || r.origen, titular: r.titular, phone: r.telefono, r });
+  stays.sort((a, b) => a.checkin.localeCompare(b.checkin));
+  const fut = stays.filter(s => s.checkout >= today), past = stays.filter(s => s.checkout < today).reverse();
+  const pend = fut.filter(s => s.checkin <= addDays(today, 14) && s.r?.estado !== 'completado').length;
+  $('#regPill').hidden = !pend; $('#regPill').textContent = pend;
+  const row = s => `<tr data-k="${s.key}"><td>${fd(s.checkin, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${fd(s.checkout, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
+    <td><b>${esc(s.canal)}</b>${s.detalle && !/not available|closed|blocked|reserved/i.test(s.detalle) ? `<div class="muted small">${esc(s.detalle)}</div>` : ''}</td><td>${esc(s.titular || '—')}</td><td>${regState(s.r)}</td>
+    <td><div class="row-btns" style="margin:0">${s.r ? regButtons(s.r) : `<button class="btn primary" type="button" data-reg-make="${s.key}">Crear enlace</button>`}</div></td></tr>`;
+  const head = '<thead><tr><th>Entrada</th><th>Salida</th><th>Canal</th><th>Titular</th><th>Registro</th><th></th></tr></thead><tbody>';
+  $('#regTable').innerHTML = head + (fut.length ? fut.map(row).join('') : '<tr><td colspan="6" class="empty">No hay estancias próximas</td></tr>') + '</tbody>';
+  $('#regPastCard').hidden = !past.length;
+  $('#regPast').innerHTML = head + past.map(row).join('') + '</tbody>';
+  $$('[data-reg-make]').forEach(bt => bt.onclick = async () => {
+    const s = stays.find(x => x.key === bt.dataset.regMake);
+    let payload;
+    if (s.booking) payload = { booking_id: s.booking.id, email: s.booking.email };
+    else {
+      const titular = prompt(`Nombre del huésped (${s.canal}, ${fd(s.checkin)} → ${fd(s.checkout)}):`, ''); if (titular == null) return;
+      const telefono = prompt('Teléfono del huésped (opcional, para mandarlo por WhatsApp):', '') ?? '';
+      payload = { unit_id: unitId, checkin: s.checkin, checkout: s.checkout, origen: s.origen, titular, telefono };
+    }
+    if (await regCreate(payload)) { toast('Enlace creado'); renderViajeros(); }
+  });
+  bindReg(() => renderViajeros());
+}
+$('#regNew').onclick = async () => {
+  const checkin = prompt('Fecha de entrada (AAAA-MM-DD):', S.today); if (!checkin) return;
+  const checkout = prompt('Fecha de salida (AAAA-MM-DD):', addDays(checkin, 1)); if (!checkout) return;
+  const titular = prompt('Nombre del huésped:', '') ?? '';
+  const telefono = prompt('Teléfono (opcional):', '') ?? '';
+  const origen = (prompt('Canal: booking, airbnb, directa u otro', 'booking') || 'otro').toLowerCase();
+  if (await regCreate({ unit_id: unitId, checkin, checkout, titular, telefono, origen })) { toast('Enlace creado'); renderViajeros(); }
+};
+async function regView(id) {
+  const r = await api(`/api/admin/registros/${id}`);
+  if (r.ok === false) return toast(r.error, true);
+  const g = r.registro, P = r.parentescos;
+  let dn = null; try { dn = new Intl.DisplayNames(['es'], { type: 'region' }); } catch {}
+  const a2 = Object.fromEntries(Object.entries(r.paises).map(([k, v]) => [v, k]));
+  const pais = c => c ? `${(dn && a2[c] && dn.of(a2[c])) || c} (${c})` : '';
+  const SX = { H: 'Hombre', M: 'Mujer', O: 'Otro' }, DOC = { NIF: 'DNI', NIE: 'NIE', PAS: 'Pasaporte' };
+  const kv = (k, v) => v ? `<span>${k}</span><b>${esc(v)}</b>` : '';
+  $('#modalBody').innerHTML = `<div class="drawer-h"><h3>Registro · ${esc(g.titular || '')}</h3><button class="x" data-close>×</button></div>
+  <div class="drawer-b"><p class="muted small" style="margin-top:0">${fd(g.checkin, { day: 'numeric', month: 'long' })} → ${fd(g.checkout, { day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(REG_ORIGEN[g.origen] || g.origen)} · completado ${esc(g.completado_at || '')} UTC</p>
+  ${g.viajeros.map((v, i) => `<h4>Viajero ${i + 1}${v.menor ? ' · menor' : ''}</h4><div class="kv">
+    ${kv('Nombre', [v.nombre, v.apellido1, v.apellido2].filter(Boolean).join(' '))}${kv('Sexo', SX[v.sexo])}${kv('Nacimiento', v.nacimiento ? fd(v.nacimiento, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '')}${kv('Nacionalidad', pais(v.nacionalidad))}
+    ${kv('Documento', v.doc_tipo ? `${DOC[v.doc_tipo]} ${v.doc_numero}` : '')}${kv('Nº soporte', v.soporte)}${kv('Parentesco', P[v.parentesco])}
+    ${kv('Dirección', [v.direccion, v.cp, v.localidad, v.provincia].filter(Boolean).join(', '))}${kv('País', pais(v.pais))}${kv('Teléfono', v.telefono)}${kv('Email', v.email)}</div>`).join('')}
+  <div class="row-btns"><button class="btn" id="regCsv">Descargar CSV</button><button class="btn" onclick="window.print()">Imprimir</button><a class="btn" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">Abrir el formulario</a><button class="btn danger-ghost" id="regDel">Borrar registro</button></div>
+  <p class="hint">Estos datos son personales: no los reenvíes ni los guardes fuera del panel salvo para comunicarlos a SES.HOSPEDAJES. La ley obliga a conservarlos 3 años.</p></div>`;
+  const m = $('#modal'); m.querySelector('[data-close]').onclick = () => m.close();
+  $('#regCsv').onclick = () => {
+    const cols = ['nombre', 'apellido1', 'apellido2', 'sexo', 'nacimiento', 'nacionalidad', 'doc_tipo', 'doc_numero', 'soporte', 'parentesco', 'direccion', 'cp', 'localidad', 'provincia', 'pais', 'telefono', 'email'];
+    const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    const csv = '\ufeff' + ['checkin;checkout;' + cols.join(';')].concat(g.viajeros.map(v => [g.checkin, g.checkout, ...cols.map(c => v[c])].map(q).join(';'))).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `viajeros-${g.checkin}.csv`; a.click();
+  };
+  $('#regDel').onclick = async () => { if (!confirm('¿Borrar este registro y todos sus datos? El enlace dejará de funcionar.')) return; if (await act(api(`/api/admin/registros/${g.id}`, 'DELETE'), 'Registro borrado')) { m.close(); renderViajeros(); } };
+  if (!m.open) m.showModal();
 }
 
 // ---------- TARIFAS ----------

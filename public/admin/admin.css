@@ -207,3 +207,6 @@ textarea { resize: vertical; }
 .daybars em { position: absolute; top: -16px; font-style: normal; font-size: 10px; font-weight: 800; color: var(--ink2); }
 .daylabels { display: flex; gap: 3px; margin-top: 4px; }
 .daylabels span { flex: 1; text-align: center; font-size: 10px; color: var(--muted); min-width: 0; overflow: hidden; }
+
+a.btn { color: inherit; text-decoration: none; }
+#regTable td:nth-child(-n+2), #regPast td:nth-child(-n+2) { white-space: nowrap; }

@@ -250,3 +250,26 @@ CREATE TABLE IF NOT EXISTS ig_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha
 
 -- Intentos fallidos de entrar en el panel (límite contra quien prueba contraseñas). El programa la crea solo si falta.
 CREATE TABLE IF NOT EXISTS login_fallos (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL);
+
+-- Registro de viajeros (parte de viajeros): un enlace por estancia; viajeros = JSON con los datos de cada persona
+CREATE TABLE IF NOT EXISTS registros (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT UNIQUE NOT NULL,
+  booking_id INTEGER,                 -- reserva de la web/manual (NULL para Booking/Airbnb)
+  unit_id INTEGER NOT NULL DEFAULT 1,
+  origen TEXT NOT NULL DEFAULT 'web', -- web | directa | booking | airbnb | otro
+  titular TEXT,
+  telefono TEXT,
+  checkin TEXT NOT NULL,
+  checkout TEXT NOT NULL,
+  huespedes INTEGER NOT NULL DEFAULT 2,
+  estado TEXT NOT NULL DEFAULT 'pendiente', -- pendiente | completado
+  viajeros TEXT,
+  ip TEXT,
+  enviado_at TEXT,
+  completado_at TEXT,
+  actualizado_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_registros_booking ON registros(booking_id);
+CREATE INDEX IF NOT EXISTS idx_registros_fechas ON registros(unit_id, checkin, checkout);

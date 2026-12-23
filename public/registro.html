@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro de viajeros · Terracota Suites</title><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+ body{background:var(--sand);min-height:100svh;padding:clamp(14px,4vw,40px) 14px 60px}
+ .shell{width:min(760px,100%);margin:0 auto}
+ .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+ .top .brand{font-family:var(--display);font-size:24px;font-weight:600;color:var(--terra-d)}
+ .lang{display:flex;border:1.5px solid var(--line);border-radius:999px;overflow:hidden;background:#fff}
+ .lang button{border:0;background:none;padding:6px 12px;font-size:13px;font-weight:700;color:var(--muted)}
+ .lang button.on{background:var(--terra);color:#fff}
+ .card{background:#fff;border-radius:24px;box-shadow:var(--shadow);padding:clamp(20px,4vw,36px);margin-bottom:18px}
+ .stay{display:flex;flex-wrap:wrap;gap:8px 22px;background:var(--cream);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:14px;color:var(--ink-2);margin:14px 0 0}
+ .stay b{color:var(--ink)}
+ .trav{border:1.5px solid var(--line);border-radius:18px;padding:18px;margin-top:16px;background:#fff}
+ .trav-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+ .trav-h h2{font-family:var(--display);font-size:26px;font-weight:600;margin:0}
+ .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+ .grid .s2{grid-column:span 2}
+ @media(max-width:560px){.grid{grid-template-columns:1fr}.grid .s2{grid-column:auto}}
+ label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--ink-2)}
+ label.f .opt{font-weight:400;color:var(--muted)}
+ .help{font-size:12.5px;font-weight:400;color:var(--muted);line-height:1.45}
+ .err{font-size:12.5px;color:#b42318;font-weight:600}
+ .bad input,.bad select{border-color:#d92d20;background:#fff8f7}
+ .sep{grid-column:1/-1;font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:var(--terra);margin-top:8px;padding-top:12px;border-top:1px dashed var(--line)}
+ .minor{background:var(--terra-l);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--terra-d)}
+ .add{width:100%;margin-top:16px;border:1.5px dashed var(--terra);background:#fff;color:var(--terra);border-radius:16px;padding:14px;font-weight:700}
+ .rm{border:0;background:none;color:var(--muted);font-size:13px;text-decoration:underline}
+ .check{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--ink-2);margin:18px 0}
+ .check input{width:18px;height:18px;margin-top:2px;accent-color:var(--terra);flex:none}
+ .legal{font-size:12.5px;color:var(--muted);line-height:1.5}
+ .alert{background:#fbe6e4;color:#b42318;border-radius:12px;padding:10px 14px;font-weight:600;font-size:14px;margin-top:12px}
+ .done{text-align:center}
+ .done .ic{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;margin:0 auto 16px;font-size:34px;background:#e6f2e3;color:#3f7a3a}
+</style></head>
+<body><div class="shell">
+ <div class="top"><span class="brand" id="brand">Terracota Suites</span><div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div></div>
+ <div id="app"><div class="card"><p class="muted" data-t="loading">Cargando…</p></div></div>
+</div>
+<script type="module">
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const token=location.pathname.split('/').filter(Boolean)[1]||'';
+let lang=(localStorage.getItem('ts_lang')||(navigator.language||'es')).slice(0,2)==='es'?'es':'en';
+const T={
+ es:{loading:'Cargando…',eyebrow:'Registro de viajeros',title:'Antes de tu llegada',intro:'La ley española nos obliga a registrar a todas las personas que se alojan (Real Decreto 933/2021). Rellena los datos de cada viajero tal como aparecen en su documento. Son 2 minutos por persona y así a la llegada no tenéis que enseñar nada.',
+  stay:'Estancia',arr:'Llegada',dep:'Salida',guests:'Viajeros',trav:'Viajero',main:'(titular)',remove:'Quitar',add:'+ Añadir otro viajero',
+  nombre:'Nombre',apellido1:'Primer apellido',apellido2:'Segundo apellido',opt:'(si tiene)',sexo:'Sexo',H:'Hombre',M:'Mujer',O:'Otro',nacimiento:'Fecha de nacimiento',nacionalidad:'Nacionalidad',
+  docsec:'Documento',doc_tipo:'Tipo de documento',NIF:'DNI',NIE:'NIE',PAS:'Pasaporte',doc_numero:'Número de documento',soporte:'Número de soporte',
+  soporteHelpNIF:'3 letras y 6 números (p. ej. ABC123456). En el DNI nuevo está por delante; en el antiguo, por detrás junto a «IDESP».',
+  soporteHelpNIE:'En la tarjeta de extranjero (TIE/NIE) empieza por E y tiene 8 números (p. ej. E12345678).',
+  minorDoc:'Menor de 14 años: el documento es opcional.',
+  addrsec:'Residencia',direccion:'Dirección completa',dirPh:'Calle, número, piso',cp:'Código postal',localidad:'Localidad',provincia:'Provincia',pais:'País de residencia',choose:'Elige…',
+  contsec:'Contacto',telefono:'Teléfono',email:'Email',
+  minor:'Es menor de edad: indica su parentesco con el adulto que viaja.',parentesco:'Parentesco con el adulto',
+  PM:'Padre o madre',AB:'Abuelo/a',HR:'Hermano/a',TI:'Tío/a',TU:'Tutor/a legal',OT:'Otro',
+  accept:'He leído el aviso de privacidad y confirmo que los datos son correctos.',
+  legal:'Responsable: el titular de {site}. Finalidad: cumplir la obligación de registro de viajeros del RD 933/2021 y comunicar los datos al Ministerio del Interior (SES.HOSPEDAJES). Los datos se conservan 3 años, como exige la norma, y no se usan para nada más ni se ceden a terceros. Puedes ejercer tus derechos escribiéndonos.',
+  send:'Enviar registro',sending:'Enviando…',saved:'¡Registro completado!',savedTxt:'Gracias. Ya tenemos los datos de {n}. Si necesitas cambiar algo, puedes volver a abrir este mismo enlace hasta el día de salida.',edit:'Revisar o cambiar los datos',
+  doneBefore:'Este registro ya está completado. Puedes revisar o corregir los datos y volver a enviarlos.',closed:'Esta estancia ya ha terminado y el formulario está cerrado.',notfound:'Este enlace no existe o ya no está activo. Pídenos uno nuevo.',
+  fixErr:'Revisa los campos marcados en rojo',one:'1 viajero',many:'{n} viajeros',neterr:'No se ha podido enviar. Comprueba la conexión e inténtalo otra vez.'},
+ en:{loading:'Loading…',eyebrow:'Guest registration',title:'Before you arrive',intro:'Spanish law requires us to register every guest (Royal Decree 933/2021). Please fill in each traveller exactly as shown on their ID. It takes about 2 minutes per person and you won’t need to show anything on arrival.',
+  stay:'Stay',arr:'Arrival',dep:'Departure',guests:'Guests',trav:'Traveller',main:'(main guest)',remove:'Remove',add:'+ Add another traveller',
+  nombre:'First name',apellido1:'Surname',apellido2:'Second surname',opt:'(if any)',sexo:'Sex',H:'Male',M:'Female',O:'Other',nacimiento:'Date of birth',nacionalidad:'Nationality',
+  docsec:'ID document',doc_tipo:'Document type',NIF:'Spanish DNI',NIE:'Spanish NIE',PAS:'Passport',doc_numero:'Document number',soporte:'Support number',
+  soporteHelpNIF:'3 letters and 6 digits (e.g. ABC123456). On the new DNI it is on the front; on the old one, on the back next to «IDESP».',
+  soporteHelpNIE:'On the foreigner ID card (TIE/NIE) it starts with E followed by 8 digits (e.g. E12345678).',
+  minorDoc:'Under 14: the document is optional.',
+  addrsec:'Home address',direccion:'Full address',dirPh:'Street, number, flat',cp:'Postcode',localidad:'Town / city',provincia:'Province / region',pais:'Country of residence',choose:'Choose…',
+  contsec:'Contact',telefono:'Phone',email:'Email',
+  minor:'Under 18: please state their relationship with the adult travelling.',parentesco:'Relationship with the adult',
+  PM:'Parent',AB:'Grandparent',HR:'Sibling',TI:'Uncle/aunt',TU:'Legal guardian',OT:'Other',
+  accept:'I have read the privacy notice and confirm the details are correct.',
+  legal:'Data controller: the owner of {site}. Purpose: the guest registration required by Spanish Royal Decree 933/2021 and its communication to the Ministry of the Interior (SES.HOSPEDAJES). Data is kept for 3 years as required by law and is not used for anything else or shared with third parties. You can exercise your rights by contacting us.',
+  send:'Submit registration',sending:'Sending…',saved:'Registration complete!',savedTxt:'Thank you. We have the details of {n}. If you need to change anything, you can open this same link again until your departure date.',edit:'Review or change the details',
+  doneBefore:'This registration is already complete. You can review or correct the details and submit them again.',closed:'This stay has ended and the form is closed.',notfound:'This link does not exist or is no longer active. Please ask us for a new one.',
+  fixErr:'Please check the fields marked in red',one:'1 traveller',many:'{n} travellers',neterr:'It could not be sent. Check your connection and try again.'}};
+const t=(k,v={})=>(T[lang][k]??T.es[k]??k).replace(/\{(\w+)\}/g,(_,x)=>v[x]??'');
+let D=null, list=[], errs=[], ok=false, topErr='';
+const regionNames=()=>{try{return new Intl.DisplayNames([lang],{type:'region'})}catch{return null}};
+let countryOpts='';
+function buildCountries(){
+  const dn=regionNames(); const arr=Object.entries(D.paises).map(([a2,a3])=>[a3,(dn&&dn.of(a2))||a2]);
+  arr.sort((a,b)=>a[1].localeCompare(b[1],lang)); const top=['ESP','FRA','GBR','DEU','ITA','PRT','NLD','BEL','USA'];
+  const fav=top.map(c=>arr.find(x=>x[0]===c)).filter(Boolean);
+  countryOpts=fav.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('')+'<option disabled>──────────</option>'+arr.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('');
+}
+const fdate=s=>new Date(s+'T00:00:00Z').toLocaleDateString(lang==='es'?'es-ES':'en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const age=s=>{if(!s)return 99;const [y,m,d]=s.split('-').map(Number),[ry,rm,rd]=D.checkin.split('-').map(Number);return ry-y-((rm<m||(rm===m&&rd<d))?1:0)};
+const blank=()=>({nombre:'',apellido1:'',apellido2:'',sexo:'',nacimiento:'',nacionalidad:'',doc_tipo:'',doc_numero:'',soporte:'',direccion:'',cp:'',localidad:'',provincia:'',pais:'ESP',telefono:'',email:'',parentesco:''});
+function sel(name,i,val,opts,extra=''){return `<select name="${name}" data-i="${i}" ${extra}><option value="">${t('choose')}</option>${opts}</select>`.replace(`value="${val}"`,`value="${val}" selected`)}
+// Mensajes del servidor (en español) traducidos al inglés
+const EN_ERR={'Falta el nombre':'First name is required','Falta el primer apellido':'Surname is required','Elige una opción':'Please choose an option','Falta la fecha de nacimiento':'Date of birth is required','Fecha no válida':'Invalid date','Elige la nacionalidad':'Please choose the nationality','Elige el tipo de documento':'Please choose the document type','Falta el número de documento':'Document number is required','El DNI no es correcto (8 números y la letra)':'Invalid DNI (8 digits and a letter)','El NIE no es correcto (X, Y o Z, 7 números y la letra)':'Invalid NIE (X, Y or Z, 7 digits and a letter)','Número de pasaporte no válido':'Invalid passport number','Falta el número de soporte':'Support number is required','Formato: E y 8 números (p. ej. E12345678)':'Format: E and 8 digits (e.g. E12345678)','Formato: 3 letras y 6 números (p. ej. ABC123456)':'Format: 3 letters and 6 digits (e.g. ABC123456)','Falta la dirección':'Address is required','Falta la localidad':'Town / city is required','Elige el país':'Please choose the country','Elige la provincia':'Please choose the province','Email no válido':'Invalid email','Teléfono no válido':'Invalid phone number','Falta el teléfono':'Phone is required','Falta el email':'Email is required','Indica el parentesco con el adulto':'Please state the relationship with the adult','El primer viajero tiene que ser un adulto':'The first traveller must be an adult','El primer viajero tiene que ser mayor de edad':'The first traveller must be an adult','Tiene que viajar al menos un adulto':'At least one adult must travel','Añade al menos un viajero':'Add at least one traveller','Tienes que aceptar el aviso de privacidad':'Please accept the privacy notice','Esta estancia ya ha terminado: el formulario está cerrado.':'This stay has ended and the form is closed.'};
+const tr=m=>lang==='en'?(EN_ERR[m]||m):m;
+function field(i,name,label,input,{span=false,help='',opt=false}={}){const e=errs[i]?.[name];return `<label class="f ${span?'s2':''} ${e?'bad':''}"><span>${label}${opt?` <span class="opt">${t('opt')}</span>`:''}</span>${input}${help?`<span class="help">${help}</span>`:''}${e?`<span class="err">${esc(tr(e))}</span>`:''}</label>`}
+const inp=(i,name,v,attrs='')=>`<input name="${name}" data-i="${i}" value="${esc(v[name])}" ${attrs}>`;
+function travHtml(v,i){
+  const a=age(v.nacimiento), minor=v.nacimiento&&a<18, under14=v.nacimiento&&a<14, adult=!minor;
+  const docOpts=['NIF','NIE','PAS'].map(k=>`<option value="${k}">${t(k)}</option>`).join('');
+  const provOpts=D.provincias.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  const parOpts=Object.keys(D.parentescos).map(k=>`<option value="${k}">${t(k)}</option>`).join('');
+  return `<div class="trav" data-trav="${i}"><div class="trav-h"><h2>${t('trav')} ${i+1} ${i===0?`<span class="muted small" style="font-family:var(--sans)">${t('main')}</span>`:''}</h2>${i>0?`<button type="button" class="rm" data-rm="${i}">${t('remove')}</button>`:''}</div>
+  <div class="grid">
+   ${field(i,'nombre',t('nombre'),inp(i,'nombre',v,'autocomplete="given-name" required'))}
+   ${field(i,'apellido1',t('apellido1'),inp(i,'apellido1',v,'autocomplete="family-name" required'))}
+   ${field(i,'apellido2',t('apellido2'),inp(i,'apellido2',v),{opt:true})}
+   ${field(i,'sexo',t('sexo'),sel('sexo',i,v.sexo,['H','M','O'].map(k=>`<option value="${k}">${t(k)}</option>`).join('')))}
+   ${field(i,'nacimiento',t('nacimiento'),inp(i,'nacimiento',v,`type="date" max="${new Date().toISOString().slice(0,10)}" min="1900-01-01"`))}
+   ${field(i,'nacionalidad',t('nacionalidad'),sel('nacionalidad',i,v.nacionalidad,countryOpts))}
+   ${minor?`<div class="s2 minor">${t('minor')}</div>${field(i,'parentesco',t('parentesco'),sel('parentesco',i,v.parentesco,parOpts),{span:true})}`:''}
+   <div class="sep">${t('docsec')}</div>
+   ${under14?`<p class="help s2" style="margin:0">${t('minorDoc')}</p>`:''}
+   ${field(i,'doc_tipo',t('doc_tipo'),sel('doc_tipo',i,v.doc_tipo,docOpts))}
+   ${field(i,'doc_numero',t('doc_numero'),inp(i,'doc_numero',v,'autocapitalize="characters" spellcheck="false"'))}
+   ${v.doc_tipo==='NIF'||v.doc_tipo==='NIE'?field(i,'soporte',t('soporte'),inp(i,'soporte',v,`autocapitalize="characters" spellcheck="false" placeholder="${v.doc_tipo==='NIE'?'E12345678':'ABC123456'}"`),{span:true,help:t(v.doc_tipo==='NIE'?'soporteHelpNIE':'soporteHelpNIF')}):''}
+   ${adult?`<div class="sep">${t('addrsec')}</div>
+   ${field(i,'direccion',t('direccion'),inp(i,'direccion',v,`autocomplete="street-address" placeholder="${t('dirPh')}"`),{span:true})}
+   ${field(i,'cp',t('cp'),inp(i,'cp',v,'autocomplete="postal-code" inputmode="numeric"'),{opt:true})}
+   ${field(i,'localidad',t('localidad'),inp(i,'localidad',v,'autocomplete="address-level2"'))}
+   ${field(i,'pais',t('pais'),sel('pais',i,v.pais,countryOpts))}
+   ${field(i,'provincia',t('provincia'),v.pais==='ESP'?sel('provincia',i,v.provincia,provOpts):inp(i,'provincia',v,'autocomplete="address-level1"'),{opt:v.pais!=='ESP'})}
+   <div class="sep">${t('contsec')}</div>
+   ${field(i,'telefono',t('telefono'),inp(i,'telefono',v,'type="tel" autocomplete="tel"'),{opt:i>0})}
+   ${field(i,'email',t('email'),inp(i,'email',v,'type="email" autocomplete="email"'),{opt:i>0})}`:''}
+  </div></div>`;
+}
+function render(){
+  document.documentElement.lang=lang; $$('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
+  if(!D) return;
+  buildCountries();
+  const stay=`<div class="stay"><span>${t('arr')}: <b>${fdate(D.checkin)}</b></span><span>${t('dep')}: <b>${fdate(D.checkout)}</b></span></div>`;
+  if(ok){ const n=list.length; $('#app').innerHTML=`<div class="card done"><div class="ic">✓</div><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('saved')}</h1><p class="muted">${t('savedTxt',{n:n===1?t('one'):t('many',{n})})}</p>${stay}<p style="margin-top:20px"><button class="btn btn-ghost btn-sm" id="again">${t('edit')}</button></p></div>`; $('#again').onclick=()=>{ok=false;render()}; return; }
+  if(!D.editable){ $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('closed')}</h1>${stay}</div>`; return; }
+  $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('title')}${D.titular?`, ${esc(D.titular.split(' ')[0])}`:''}</h1><p class="muted" style="margin:0">${t('intro')}</p>${stay}${D.estado==='completado'?`<p class="minor" style="margin:14px 0 0">${t('doneBefore')}</p>`:''}</div>
+  <form id="f" novalidate class="card">${list.map(travHtml).join('')}
+   <button type="button" class="add" id="add">${t('add')}</button>
+   <label class="check"><input type="checkbox" id="acepto"> <span>${t('accept')}</span></label>
+   <p class="legal">${esc(t('legal',{site:D.alojamiento||'Terracota Suites'}))}</p>
+   ${topErr?`<div class="alert">${esc(topErr)}</div>`:''}
+   <button class="btn btn-terra btn-block" id="send" style="margin-top:14px">${t('send')}</button></form>`;
+  const f=$('#f');
+  f.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==null)return;list[+el.dataset.i][el.name]=el.value});
+  f.addEventListener('change',e=>{const el=e.target;if(el.dataset.i==null)return;list[+el.dataset.i][el.name]=el.value;
+    if(['nacimiento','doc_tipo','pais'].includes(el.name)){ if(el.name==='pais'&&el.value!=='ESP')list[+el.dataset.i].provincia=''; keep(()=>render()) }});
+  $('#add').onclick=()=>{list.push({...blank(),pais:list[0].pais,direccion:list[0].direccion,cp:list[0].cp,localidad:list[0].localidad,provincia:list[0].provincia});errs.push({});render();$$('.trav').at(-1).scrollIntoView({behavior:'smooth',block:'start'})};
+  $$('[data-rm]').forEach(b=>b.onclick=()=>{const i=+b.dataset.rm;list.splice(i,1);errs.splice(i,1);render()});
+  f.onsubmit=submit;
+}
+function keep(fn){const y=scrollY,a=document.activeElement?.name,ai=document.activeElement?.dataset?.i;fn();scrollTo(0,y);if(a)document.querySelector(`[name="${a}"][data-i="${ai}"]`)?.focus()}
+async function submit(e){
+  e.preventDefault(); topErr='';
+  if(!$('#acepto').checked){topErr=tr('Tienes que aceptar el aviso de privacidad');render();$('.alert')?.scrollIntoView({behavior:'smooth',block:'center'});return}
+  const b=$('#send'); b.disabled=true; b.textContent=t('sending');
+  try{
+    const r=await fetch('/api/registro/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({viajeros:list,acepto:$('#acepto').checked})}).then(r=>r.json());
+    if(r.ok){ok=true;errs=list.map(()=>({}));D.estado='completado';render();scrollTo({top:0,behavior:'smooth'});return}
+    errs=r.errores||list.map(()=>({})); topErr=r.errores?t('fixErr'):tr(r.error); render(); $('#acepto').checked=true;
+    const first=$('.bad'); (first||$('.alert'))?.scrollIntoView({behavior:'smooth',block:'center'});
+  }catch{topErr=t('neterr');render()}
+}
+$$('.lang button').forEach(b=>b.onclick=()=>{lang=b.dataset.l;localStorage.setItem('ts_lang',lang);keep(render)});
+(async()=>{
+  render();
+  let r; try{ r=await fetch('/api/registro/'+encodeURIComponent(token)).then(r=>r.json()) }catch{ r={ok:false} }
+  if(!r.ok){ $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${esc(t('notfound'))}</h1></div>`; return }
+  D=r; if(D.alojamiento){$('#brand').textContent=D.alojamiento;document.title=`${t('eyebrow')} · ${D.alojamiento}`}
+  list=D.viajeros.length?D.viajeros.map(v=>({...blank(),...v})):[blank()];
+  if(!D.viajeros.length) for(let k=1;k<Math.min(D.huespedes||1,6);k++) list.push(blank());
+  errs=list.map(()=>({})); render();
+})();
+</script></body></html>

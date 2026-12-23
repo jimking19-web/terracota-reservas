@@ -9,6 +9,7 @@ import { createSumupCheckout, getSumupCheckout, sumupMerchant, sumupPaymentId } 
 import { isVoucherCode, buyVoucher, activateVoucher, voucherPublic, adminVouchers, createManualVoucher, sendVoucherEmails } from './vouchers.js';
 import { runDeposits, placeHold, releaseHold, captureHold, depositCheckout, depositLink, releaseDate } from './deposit.js';
 import { guestEmail, ownerEmail, sendMail, mailEnabled } from './mail.js';
+import { registroPublicApi, registroAdminApi, TOKEN_RE } from './viajeros.js';
 import { ensureInvoice, invoiceReady, invoiceUrl, serveInvoice, sampleBooking, refToken, invoiceHtml } from './invoice.js';
 
 const HOLD_MINUTES = 31;          // Stripe exige mínimo 30 min de validez en Checkout
@@ -177,6 +178,8 @@ async function notifyConfirmed(env, bookingId, origin, { owner = false, guest = 
 // ---------- API pública ----------
 async function publicApi(req, env, url, path) {
   const db = env.DB;
+
+  if (path.startsWith('/api/registro/')) return registroPublicApi(req, env, path, await getSettings(db));
 
   if (path === '/api/site' && req.method === 'GET') {
     const [settings, units, photos] = await Promise.all([
@@ -456,6 +459,7 @@ async function adminApi(req, env, url, path) {
     return json({ ok: true }, 200, { 'Set-Cookie': 'ts_admin=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' });
   }
   if (!(await isAdmin(req, env))) return bad('No autorizado', 401);
+  if (path.startsWith('/api/admin/registros')) { const r = await registroAdminApi(req, env, url, path); if (r) return r; }
 
   const b = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) ? await body(req) : {};
   let m;
@@ -952,6 +956,13 @@ export default {
           return new Response(a.body, { status: a.status, headers: h });
         }
         return new Response(new Uint8Array(p.data), { headers: { 'Content-Type': p.mime, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors } });
+      }
+      // Formulario de registro de viajeros (enlace único por estancia)
+      if ((m = path.match(/^\/registro\/([A-Za-z0-9_-]+)$/))) {
+        const ok = TOKEN_RE.test(m[1]) && await env.DB.prepare('SELECT 1 FROM registros WHERE token = ?').bind(m[1]).first();
+        const page = await env.ASSETS.fetch(new Request(new URL('/registro', url)));
+        const h = new Headers(page.headers); h.set('Cache-Control', 'no-store'); h.set('X-Robots-Tag', 'noindex'); h.set('Referrer-Policy', 'no-referrer');
+        return new Response(page.body, { status: ok ? 200 : 404, headers: h });
       }
       // Enlace de pago de una oferta personalizada creada desde el panel
       if ((m = path.match(/^\/pagar\/(TS-[A-Z0-9]{6})$/))) {

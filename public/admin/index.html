@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#2a211c">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/admin.css?v=20261209b">
+<link rel="stylesheet" href="/admin/admin.css?v=20261223a">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -40,6 +40,7 @@
       <button data-tab="clientes"><i>✉</i>Clientes y emails</button>
       <button data-tab="calendario"><i>▦</i>Calendario y precios</button>
       <button data-tab="reservas"><i>☰</i>Reservas <span class="pill" id="pendingPill" hidden></span></button>
+      <button data-tab="viajeros"><i>☷</i>Registro de viajeros <span class="pill" id="regPill" hidden></span></button>
       <button data-tab="tarifas"><i>€</i>Tarifas y temporadas</button>
       <button data-tab="codigos"><i>%</i>Descuentos y códigos</button>
       <button data-tab="sincro"><i>⇄</i>Airbnb / Booking</button>
@@ -149,6 +150,16 @@
       </div>
       <div class="card flush"><div class="table-wrap"><table class="tbl" id="bTable"></table></div></div>
       <div class="card" id="extCard" hidden><div class="card-h"><h2>Bloqueos importados de Airbnb / Booking</h2></div><div class="table-wrap"><table class="tbl" id="extTable"></table></div></div>
+    </section>
+
+    <!-- REGISTRO DE VIAJEROS -->
+    <section data-view="viajeros" class="view" hidden>
+      <div class="card">
+        <div class="card-h"><h2>Registro de viajeros</h2><button class="btn" id="regNew">+ Enlace para otras fechas</button></div>
+        <p class="hint">Cada estancia tiene su propio enlace. Mándaselo al huésped (WhatsApp o email) y él rellena los datos de todos los viajeros antes de llegar. Te llega un email cuando lo completa. Sirve para reservas de la web, Booking y Airbnb.</p>
+        <div class="table-wrap"><table class="tbl" id="regTable"></table></div>
+      </div>
+      <div class="card" id="regPastCard" hidden><div class="card-h"><h2>Estancias pasadas (últimos 60 días)</h2></div><div class="table-wrap"><table class="tbl" id="regPast"></table></div></div>
     </section>
 
     <!-- TARIFAS -->
@@ -409,6 +420,6 @@
 
 <dialog class="modal" id="modal"><div id="modalBody"></div></dialog>
 <div class="toast" id="toast"></div>
-<script src="/admin/admin.js?v=20261209b" type="module"></script>
+<script src="/admin/admin.js?v=20261223a" type="module"></script>
 </body>
 </html>

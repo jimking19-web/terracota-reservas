@@ -22,6 +22,7 @@ Funciona en **Cloudflare Workers + D1** (la misma cuenta que Podium). Se publica
 
 ## Estructura
 - `src/index.js`: rutas y API. Un cron cada 15 min sincroniza Airbnb/Booking y libera las reservas no pagadas.
+- `src/viajeros.js`: registro de viajeros (formulario público `/registro/<token>` en `public/registro.html` y pestaña «Registro de viajeros» del panel). Los datos personales solo van en D1 (tabla `registros`).
 - `src/pricing.js`, `dates.js`, `stripe.js`, `deposit.js`, `invoice.js`, `ical.js`, `mail.js`, `smtp.js`.
 - `public/`: web pública (`index.html`, `app.js`, `reserva.html`) y panel `/admin`.
 - `schema.sql`: tablas de D1. Si lo cambias, prepara también la migración para la base que ya está en marcha, sin borrar datos.
