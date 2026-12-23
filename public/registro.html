@@ -44,7 +44,8 @@
 <script type="module">
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const token=location.pathname.split('/').filter(Boolean)[1]||'';
+let token=location.pathname.split('/').filter(Boolean)[1]||'general';
+let stay={checkin:'',checkout:'',origen:''}, stayErr={}, justCreated=false;
 let lang=(localStorage.getItem('ts_lang')||(navigator.language||'es')).slice(0,2)==='es'?'es':'en';
 const T={
  es:{loading:'Cargando…',eyebrow:'Registro de viajeros',title:'Antes de tu llegada',intro:'La ley española nos obliga a registrar a todas las personas que se alojan (Real Decreto 933/2021). Rellena los datos de cada viajero tal como aparecen en su documento. Son 2 minutos por persona y así a la llegada no tenéis que enseñar nada.',
@@ -62,6 +63,8 @@ const T={
   legal:'Responsable: el titular de {site}. Finalidad: cumplir la obligación de registro de viajeros del RD 933/2021 y comunicar los datos al Ministerio del Interior (SES.HOSPEDAJES). Los datos se conservan 3 años, como exige la norma, y no se usan para nada más ni se ceden a terceros. Puedes ejercer tus derechos escribiéndonos.',
   send:'Enviar registro',sending:'Enviando…',saved:'¡Registro completado!',savedTxt:'Gracias. Ya tenemos los datos de {n}. Si necesitas cambiar algo, puedes volver a abrir este mismo enlace hasta el día de salida.',edit:'Revisar o cambiar los datos',
   doneBefore:'Este registro ya está completado. Puedes revisar o corregir los datos y volver a enviarlos.',closed:'Esta estancia ya ha terminado y el formulario está cerrado.',notfound:'Este enlace no existe o ya no está activo. Pídenos uno nuevo.',
+  staysec:'Tu reserva',checkin:'Fecha de llegada',checkout:'Fecha de salida',origen:'¿Dónde reservaste?',booking:'Booking.com',airbnb:'Airbnb',directa:'Web de Terracota / directamente',otro:'Otro',
+  keep:'Guarda este enlace por si necesitas corregir algo más adelante:',
   fixErr:'Revisa los campos marcados en rojo',one:'1 viajero',many:'{n} viajeros',neterr:'No se ha podido enviar. Comprueba la conexión e inténtalo otra vez.'},
  en:{loading:'Loading…',eyebrow:'Guest registration',title:'Before you arrive',intro:'Spanish law requires us to register every guest (Royal Decree 933/2021). Please fill in each traveller exactly as shown on their ID. It takes about 2 minutes per person and you won’t need to show anything on arrival.',
   stay:'Stay',arr:'Arrival',dep:'Departure',guests:'Guests',trav:'Traveller',main:'(main guest)',remove:'Remove',add:'+ Add another traveller',
@@ -78,6 +81,8 @@ const T={
   legal:'Data controller: the owner of {site}. Purpose: the guest registration required by Spanish Royal Decree 933/2021 and its communication to the Ministry of the Interior (SES.HOSPEDAJES). Data is kept for 3 years as required by law and is not used for anything else or shared with third parties. You can exercise your rights by contacting us.',
   send:'Submit registration',sending:'Sending…',saved:'Registration complete!',savedTxt:'Thank you. We have the details of {n}. If you need to change anything, you can open this same link again until your departure date.',edit:'Review or change the details',
   doneBefore:'This registration is already complete. You can review or correct the details and submit them again.',closed:'This stay has ended and the form is closed.',notfound:'This link does not exist or is no longer active. Please ask us for a new one.',
+  staysec:'Your booking',checkin:'Arrival date',checkout:'Departure date',origen:'Where did you book?',booking:'Booking.com',airbnb:'Airbnb',directa:'Terracota website / directly',otro:'Other',
+  keep:'Keep this link in case you need to correct anything later:',
   fixErr:'Please check the fields marked in red',one:'1 traveller',many:'{n} travellers',neterr:'It could not be sent. Check your connection and try again.'}};
 const t=(k,v={})=>(T[lang][k]??T.es[k]??k).replace(/\{(\w+)\}/g,(_,x)=>v[x]??'');
 let D=null, list=[], errs=[], ok=false, topErr='';
@@ -90,11 +95,11 @@ function buildCountries(){
   countryOpts=fav.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('')+'<option disabled>──────────</option>'+arr.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('');
 }
 const fdate=s=>new Date(s+'T00:00:00Z').toLocaleDateString(lang==='es'?'es-ES':'en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
-const age=s=>{if(!s)return 99;const [y,m,d]=s.split('-').map(Number),[ry,rm,rd]=D.checkin.split('-').map(Number);return ry-y-((rm<m||(rm===m&&rd<d))?1:0)};
+const age=s=>{if(!s)return 99;const ref=D.checkin||stay.checkin||new Date().toISOString().slice(0,10);const [y,m,d]=s.split('-').map(Number),[ry,rm,rd]=ref.split('-').map(Number);return ry-y-((rm<m||(rm===m&&rd<d))?1:0)};
 const blank=()=>({nombre:'',apellido1:'',apellido2:'',sexo:'',nacimiento:'',nacionalidad:'',doc_tipo:'',doc_numero:'',soporte:'',direccion:'',cp:'',localidad:'',provincia:'',pais:'ESP',telefono:'',email:'',parentesco:''});
 function sel(name,i,val,opts,extra=''){return `<select name="${name}" data-i="${i}" ${extra}><option value="">${t('choose')}</option>${opts}</select>`.replace(`value="${val}"`,`value="${val}" selected`)}
 // Mensajes del servidor (en español) traducidos al inglés
-const EN_ERR={'Falta el nombre':'First name is required','Falta el primer apellido':'Surname is required','Elige una opción':'Please choose an option','Falta la fecha de nacimiento':'Date of birth is required','Fecha no válida':'Invalid date','Elige la nacionalidad':'Please choose the nationality','Elige el tipo de documento':'Please choose the document type','Falta el número de documento':'Document number is required','El DNI no es correcto (8 números y la letra)':'Invalid DNI (8 digits and a letter)','El NIE no es correcto (X, Y o Z, 7 números y la letra)':'Invalid NIE (X, Y or Z, 7 digits and a letter)','Número de pasaporte no válido':'Invalid passport number','Falta el número de soporte':'Support number is required','Formato: E y 8 números (p. ej. E12345678)':'Format: E and 8 digits (e.g. E12345678)','Formato: 3 letras y 6 números (p. ej. ABC123456)':'Format: 3 letters and 6 digits (e.g. ABC123456)','Falta la dirección':'Address is required','Falta la localidad':'Town / city is required','Elige el país':'Please choose the country','Elige la provincia':'Please choose the province','Email no válido':'Invalid email','Teléfono no válido':'Invalid phone number','Falta el teléfono':'Phone is required','Falta el email':'Email is required','Indica el parentesco con el adulto':'Please state the relationship with the adult','El primer viajero tiene que ser un adulto':'The first traveller must be an adult','El primer viajero tiene que ser mayor de edad':'The first traveller must be an adult','Tiene que viajar al menos un adulto':'At least one adult must travel','Añade al menos un viajero':'Add at least one traveller','Tienes que aceptar el aviso de privacidad':'Please accept the privacy notice','Esta estancia ya ha terminado: el formulario está cerrado.':'This stay has ended and the form is closed.'};
+const EN_ERR={'Falta el nombre':'First name is required','Falta el primer apellido':'Surname is required','Elige una opción':'Please choose an option','Falta la fecha de nacimiento':'Date of birth is required','Fecha no válida':'Invalid date','Elige la nacionalidad':'Please choose the nationality','Elige el tipo de documento':'Please choose the document type','Falta el número de documento':'Document number is required','El DNI no es correcto (8 números y la letra)':'Invalid DNI (8 digits and a letter)','El NIE no es correcto (X, Y o Z, 7 números y la letra)':'Invalid NIE (X, Y or Z, 7 digits and a letter)','Número de pasaporte no válido':'Invalid passport number','Falta el número de soporte':'Support number is required','Formato: E y 8 números (p. ej. E12345678)':'Format: E and 8 digits (e.g. E12345678)','Formato: 3 letras y 6 números (p. ej. ABC123456)':'Format: 3 letters and 6 digits (e.g. ABC123456)','Falta la dirección':'Address is required','Falta la localidad':'Town / city is required','Elige el país':'Please choose the country','Elige la provincia':'Please choose the province','Email no válido':'Invalid email','Teléfono no válido':'Invalid phone number','Falta el teléfono':'Phone is required','Falta el email':'Email is required','Indica el parentesco con el adulto':'Please state the relationship with the adult','El primer viajero tiene que ser un adulto':'The first traveller must be an adult','El primer viajero tiene que ser mayor de edad':'The first traveller must be an adult','Tiene que viajar al menos un adulto':'At least one adult must travel','Añade al menos un viajero':'Add at least one traveller','Tienes que aceptar el aviso de privacidad':'Please accept the privacy notice','Esta estancia ya ha terminado: el formulario está cerrado.':'This stay has ended and the form is closed.','Falta la fecha de llegada':'Arrival date is required','Falta la fecha de salida':'Departure date is required','La salida tiene que ser después de la llegada':'Departure must be after arrival','Demasiados envíos seguidos. Inténtalo dentro de un rato.':'Too many submissions. Please try again later.'};
 const tr=m=>lang==='en'?(EN_ERR[m]||m):m;
 function field(i,name,label,input,{span=false,help='',opt=false}={}){const e=errs[i]?.[name];return `<label class="f ${span?'s2':''} ${e?'bad':''}"><span>${label}${opt?` <span class="opt">${t('opt')}</span>`:''}</span>${input}${help?`<span class="help">${help}</span>`:''}${e?`<span class="err">${esc(tr(e))}</span>`:''}</label>`}
 const inp=(i,name,v,attrs='')=>`<input name="${name}" data-i="${i}" value="${esc(v[name])}" ${attrs}>`;
@@ -132,19 +137,26 @@ function render(){
   document.documentElement.lang=lang; $$('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
   if(!D) return;
   buildCountries();
-  const stay=`<div class="stay"><span>${t('arr')}: <b>${fdate(D.checkin)}</b></span><span>${t('dep')}: <b>${fdate(D.checkout)}</b></span></div>`;
-  if(ok){ const n=list.length; $('#app').innerHTML=`<div class="card done"><div class="ic">✓</div><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('saved')}</h1><p class="muted">${t('savedTxt',{n:n===1?t('one'):t('many',{n})})}</p>${stay}<p style="margin-top:20px"><button class="btn btn-ghost btn-sm" id="again">${t('edit')}</button></p></div>`; $('#again').onclick=()=>{ok=false;render()}; return; }
-  if(!D.editable){ $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('closed')}</h1>${stay}</div>`; return; }
-  $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('title')}${D.titular?`, ${esc(D.titular.split(' ')[0])}`:''}</h1><p class="muted" style="margin:0">${t('intro')}</p>${stay}${D.estado==='completado'?`<p class="minor" style="margin:14px 0 0">${t('doneBefore')}</p>`:''}</div>
-  <form id="f" novalidate class="card">${list.map(travHtml).join('')}
+  const stayBox=D.general&&!ok?`<div class="trav"><div class="trav-h"><h2>${t('staysec')}</h2></div><div class="grid">
+    <label class="f ${stayErr.checkin?'bad':''}"><span>${t('checkin')}</span><input type="date" id="s_checkin" value="${esc(stay.checkin)}">${stayErr.checkin?`<span class="err">${esc(tr(stayErr.checkin))}</span>`:''}</label>
+    <label class="f ${stayErr.checkout?'bad':''}"><span>${t('checkout')}</span><input type="date" id="s_checkout" value="${esc(stay.checkout)}">${stayErr.checkout?`<span class="err">${esc(tr(stayErr.checkout))}</span>`:''}</label>
+    <label class="f s2 ${stayErr.origen?'bad':''}"><span>${t('origen')}</span><select id="s_origen"><option value="">${t('choose')}</option>${['booking','airbnb','directa','otro'].map(k=>`<option value="${k}" ${stay.origen===k?'selected':''}>${t(k)}</option>`).join('')}</select>${stayErr.origen?`<span class="err">${esc(tr(stayErr.origen))}</span>`:''}</label>
+    <input type="text" id="s_web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"></div></div>`:'';
+  const ci=D.checkin||stay.checkin, co=D.checkout||stay.checkout;
+  const stay_=`<div class="stay"><span>${t('arr')}: <b>${ci?fdate(ci):'—'}</b></span><span>${t('dep')}: <b>${co?fdate(co):'—'}</b></span></div>`;
+  const stayHtml=D.general&&!ci?'':stay_;
+  if(ok){ const n=list.length; $('#app').innerHTML=`<div class="card done"><div class="ic">✓</div><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('saved')}</h1><p class="muted">${t('savedTxt',{n:n===1?t('one'):t('many',{n})})}</p>${stayHtml}${justCreated?`<p class="muted small" style="margin-top:16px">${t('keep')}<br><b style="word-break:break-all">${esc(location.origin+'/registro/'+token)}</b></p>`:''}<p style="margin-top:20px"><button class="btn btn-ghost btn-sm" id="again">${t('edit')}</button></p></div>`; $('#again').onclick=()=>{ok=false;render()}; return; }
+  if(!D.editable){ $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('closed')}</h1>${stayHtml}</div>`; return; }
+  $('#app').innerHTML=`<div class="card"><p class="eyebrow">${t('eyebrow')}</p><h1 class="display small">${t('title')}${D.titular?`, ${esc(D.titular.split(' ')[0])}`:''}</h1><p class="muted" style="margin:0">${t('intro')}</p>${stayHtml}${D.estado==='completado'?`<p class="minor" style="margin:14px 0 0">${t('doneBefore')}</p>`:''}</div>
+  <form id="f" novalidate class="card">${stayBox}${list.map(travHtml).join('')}
    <button type="button" class="add" id="add">${t('add')}</button>
    <label class="check"><input type="checkbox" id="acepto"> <span>${t('accept')}</span></label>
    <p class="legal">${esc(t('legal',{site:D.alojamiento||'Terracota Suites'}))}</p>
    ${topErr?`<div class="alert">${esc(topErr)}</div>`:''}
    <button class="btn btn-terra btn-block" id="send" style="margin-top:14px">${t('send')}</button></form>`;
   const f=$('#f');
-  f.addEventListener('input',e=>{const el=e.target;if(el.dataset.i==null)return;list[+el.dataset.i][el.name]=el.value});
-  f.addEventListener('change',e=>{const el=e.target;if(el.dataset.i==null)return;list[+el.dataset.i][el.name]=el.value;
+  f.addEventListener('input',e=>{const el=e.target;if(el.id?.startsWith('s_')){stay[el.id.slice(2)]=el.value;return}if(el.dataset.i==null)return;list[+el.dataset.i][el.name]=el.value});
+  f.addEventListener('change',e=>{const el=e.target;if(el.id?.startsWith('s_')){stay[el.id.slice(2)]=el.value;return}if(el.dataset.i==null)return;list[+el.dataset.i][el.name]=el.value;
     if(['nacimiento','doc_tipo','pais'].includes(el.name)){ if(el.name==='pais'&&el.value!=='ESP')list[+el.dataset.i].provincia=''; keep(()=>render()) }});
   $('#add').onclick=()=>{list.push({...blank(),pais:list[0].pais,direccion:list[0].direccion,cp:list[0].cp,localidad:list[0].localidad,provincia:list[0].provincia});errs.push({});render();$$('.trav').at(-1).scrollIntoView({behavior:'smooth',block:'start'})};
   $$('[data-rm]').forEach(b=>b.onclick=()=>{const i=+b.dataset.rm;list.splice(i,1);errs.splice(i,1);render()});
@@ -156,9 +168,10 @@ async function submit(e){
   if(!$('#acepto').checked){topErr=tr('Tienes que aceptar el aviso de privacidad');render();$('.alert')?.scrollIntoView({behavior:'smooth',block:'center'});return}
   const b=$('#send'); b.disabled=true; b.textContent=t('sending');
   try{
-    const r=await fetch('/api/registro/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({viajeros:list,acepto:$('#acepto').checked})}).then(r=>r.json());
-    if(r.ok){ok=true;errs=list.map(()=>({}));D.estado='completado';render();scrollTo({top:0,behavior:'smooth'});return}
-    errs=r.errores||list.map(()=>({})); topErr=r.errores?t('fixErr'):tr(r.error); render(); $('#acepto').checked=true;
+    const r=await fetch('/api/registro/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({viajeros:list,acepto:$('#acepto').checked,...(D.general?{checkin:stay.checkin,checkout:stay.checkout,origen:stay.origen,web:$('#s_web')?.value}:{})})}).then(r=>r.json());
+    stayErr=r.estancia||{};
+    if(r.ok){ok=true;if(r.token){token=r.token;justCreated=true;D.general=false;D.checkin=stay.checkin;D.checkout=stay.checkout;history.replaceState(null,'','/registro/'+token)}errs=list.map(()=>({}));D.estado='completado';render();scrollTo({top:0,behavior:'smooth'});return}
+    errs=r.errores||list.map(()=>({})); topErr=(r.errores||r.estancia)?t('fixErr'):tr(r.error); render(); $('#acepto').checked=true;
     const first=$('.bad'); (first||$('.alert'))?.scrollIntoView({behavior:'smooth',block:'center'});
   }catch{topErr=t('neterr');render()}
 }
@@ -170,6 +183,7 @@ $$('.lang button').forEach(b=>b.onclick=()=>{lang=b.dataset.l;localStorage.setIt
   D=r; if(D.alojamiento){$('#brand').textContent=D.alojamiento;document.title=`${t('eyebrow')} · ${D.alojamiento}`}
   list=D.viajeros.length?D.viajeros.map(v=>({...blank(),...v})):[blank()];
   if(!D.viajeros.length) for(let k=1;k<Math.min(D.huespedes||1,6);k++) list.push(blank());
+  if(token!=='general') D.general=false;
   errs=list.map(()=>({})); render();
 })();
 </script></body></html>

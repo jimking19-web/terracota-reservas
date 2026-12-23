@@ -482,6 +482,7 @@ async function regBookingBox(b) {
   paint();
 }
 async function renderViajeros() {
+  $('#regGeneral').value = location.origin + '/registro';
   const l = await api('/api/admin/registros');
   if (l.ok === false) return toast(l.error, true);
   regCache = l.registros;
@@ -523,6 +524,7 @@ async function renderViajeros() {
   });
   bindReg(() => renderViajeros());
 }
+$('#regGeneralCopy').onclick = () => { navigator.clipboard.writeText($('#regGeneral').value); toast('Enlace copiado'); };
 $('#regNew').onclick = async () => {
   const checkin = prompt('Fecha de entrada (AAAA-MM-DD):', S.today); if (!checkin) return;
   const checkout = prompt('Fecha de salida (AAAA-MM-DD):', addDays(checkin, 1)); if (!checkout) return;

@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#2a211c">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/admin/admin.css?v=20261223a">
+<link rel="stylesheet" href="/admin/admin.css?v=20261223b">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -156,7 +156,9 @@
     <section data-view="viajeros" class="view" hidden>
       <div class="card">
         <div class="card-h"><h2>Registro de viajeros</h2><button class="btn" id="regNew">+ Enlace para otras fechas</button></div>
-        <p class="hint">Cada estancia tiene su propio enlace. Mándaselo al huésped (WhatsApp o email) y él rellena los datos de todos los viajeros antes de llegar. Te llega un email cuando lo completa. Sirve para reservas de la web, Booking y Airbnb.</p>
+        <p class="hint" style="margin-bottom:6px"><b>Enlace único para todos</b> (ponlo en la plantilla de Booking y Airbnb): el huésped pone sus fechas y dónde reservó, y el registro aparece aquí en su estancia.</p>
+        <div class="copy" style="margin-bottom:14px"><input id="regGeneral" readonly><button class="btn" id="regGeneralCopy" type="button">Copiar</button></div>
+        <p class="hint">Si prefieres, cada estancia también puede tener su propio enlace. Mándaselo al huésped (WhatsApp o email) y él rellena los datos de todos los viajeros antes de llegar. Te llega un email cuando lo completa. Sirve para reservas de la web, Booking y Airbnb.</p>
         <div class="table-wrap"><table class="tbl" id="regTable"></table></div>
       </div>
       <div class="card" id="regPastCard" hidden><div class="card-h"><h2>Estancias pasadas (últimos 60 días)</h2></div><div class="table-wrap"><table class="tbl" id="regPast"></table></div></div>
@@ -420,6 +422,6 @@
 
 <dialog class="modal" id="modal"><div id="modalBody"></div></dialog>
 <div class="toast" id="toast"></div>
-<script src="/admin/admin.js?v=20261223a" type="module"></script>
+<script src="/admin/admin.js?v=20261223b" type="module"></script>
 </body>
 </html>

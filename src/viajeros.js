@@ -97,22 +97,70 @@ const pub = r => ({ titular: r.titular, checkin: r.checkin, checkout: r.checkout
 export async function registroPublicApi(req, env, path, site) {
   const m = path.match(/^\/api\/registro\/([A-Za-z0-9_-]+)$/);
   if (!m) return null;
-  if (!TOKEN_RE.test(m[1])) return bad('Enlace no válido', 404);
   const db = env.DB;
+  if (m[1] === 'general') return registroGeneral(req, env, site);
+  if (!TOKEN_RE.test(m[1])) return bad('Enlace no válido', 404);
   const r = await db.prepare('SELECT * FROM registros WHERE token = ?').bind(m[1]).first();
   if (!r) return bad('Este enlace no existe o ya no está activo. Pídenos uno nuevo.', 404);
   if (req.method === 'GET') return json({ ok: true, ...pub(r), alojamiento: site.site_name, paises: COUNTRIES, provincias: PROVINCIAS, parentescos: PARENTESCOS });
   if (req.method !== 'POST') return bad('Método no permitido', 405);
   if (r.checkout < todayMadrid()) return bad('Esta estancia ya ha terminado: el formulario está cerrado.', 410);
   const b = await body(req);
+  const chk = checkLista(b, r.checkin);
+  if (chk.res) return chk.res;
+  return guardar(req, env, site, r, chk.out);
+}
+
+function checkLista(b, checkin) {
   const lista = Array.isArray(b.viajeros) ? b.viajeros.slice(0, 12) : [];
-  if (!lista.length) return bad('Añade al menos un viajero');
-  if (!b.acepto) return bad('Tienes que aceptar el aviso de privacidad');
+  if (!lista.length) return { res: bad('Añade al menos un viajero') };
+  if (!b.acepto) return { res: bad('Tienes que aceptar el aviso de privacidad') };
   const out = [], errores = [];
-  lista.forEach((x, i) => { const c = checkViajero(x || {}, i, r.checkin); out.push(c.v); errores.push(c.errores); });
-  if (errores.some(e => Object.keys(e).length)) return json({ ok: false, error: 'Revisa los campos marcados en rojo', errores }, 422);
-  if (out[0].menor) return json({ ok: false, error: 'El primer viajero tiene que ser mayor de edad', errores: [{ nacimiento: 'El primer viajero tiene que ser un adulto' }] }, 422);
-  if (out.some(x => x.menor) && !out.some(x => !x.menor)) return bad('Tiene que viajar al menos un adulto');
+  lista.forEach((x, i) => { const c = checkViajero(x || {}, i, checkin); out.push(c.v); errores.push(c.errores); });
+  if (errores.some(e => Object.keys(e).length)) return { res: json({ ok: false, error: 'Revisa los campos marcados en rojo', errores }, 422) };
+  if (out[0].menor) return { res: json({ ok: false, error: 'El primer viajero tiene que ser mayor de edad', errores: [{ nacimiento: 'El primer viajero tiene que ser un adulto' }] }, 422) };
+  if (out.some(x => x.menor) && !out.some(x => !x.menor)) return { res: bad('Tiene que viajar al menos un adulto') };
+  return { out };
+}
+
+// Formulario único (/registro): el huésped pone sus fechas y se guarda en la estancia que coincida,
+// o en un registro nuevo. Al terminar recibe su enlace personal para corregir datos.
+async function registroGeneral(req, env, site) {
+  const db = env.DB;
+  if (req.method === 'GET') return json({ ok: true, general: true, titular: '', checkin: '', checkout: '', huespedes: 1, estado: 'pendiente', viajeros: [], editable: true, alojamiento: site.site_name, paises: COUNTRIES, provincias: PROVINCIAS, parentescos: PARENTESCOS });
+  if (req.method !== 'POST') return bad('Método no permitido', 405);
+  const b = await body(req);
+  if (b.web) return json({ ok: true }); // campo trampa para robots
+  const today = todayMadrid();
+  const e = {};
+  if (!isDate(b.checkin)) e.checkin = 'Falta la fecha de llegada';
+  else if (b.checkin < addDays(today, -7) || b.checkin > addDays(today, 400)) e.checkin = 'Fecha no válida';
+  if (!isDate(b.checkout)) e.checkout = 'Falta la fecha de salida';
+  else if (isDate(b.checkin) && (b.checkout <= b.checkin || b.checkout > addDays(b.checkin, 60))) e.checkout = 'La salida tiene que ser después de la llegada';
+  const origen = ['booking', 'airbnb', 'directa', 'otro'].includes(b.origen) ? b.origen : '';
+  if (!origen) e.origen = 'Elige una opción';
+  if (Object.keys(e).length) return json({ ok: false, error: 'Revisa los campos marcados en rojo', estancia: e }, 422);
+  const ip = req.headers.get('cf-connecting-ip') || '';
+  const n = await db.prepare("SELECT count(*) AS n FROM registros WHERE ip = ? AND actualizado_at > datetime('now', '-1 hour')").bind(ip).first();
+  if (ip && n.n >= 8) return bad('Demasiados envíos seguidos. Inténtalo dentro de un rato.', 429);
+  const chk = checkLista(b, b.checkin);
+  if (chk.res) return chk.res;
+  // ¿Hay ya una estancia preparada para esas fechas y aún sin rellenar?
+  let r = await db.prepare("SELECT * FROM registros WHERE checkin = ? AND checkout = ? AND estado = 'pendiente' ORDER BY id LIMIT 1").bind(b.checkin, b.checkout).first();
+  if (!r) {
+    const token = newRegistroToken();
+    const t = chk.out[0];
+    await db.prepare('INSERT INTO registros (token, unit_id, origen, titular, telefono, checkin, checkout, huespedes) VALUES (?, 1, ?, ?, ?, ?, ?, ?)')
+      .bind(token, origen, clean(`${t.nombre} ${t.apellido1}`), t.telefono, b.checkin, b.checkout, chk.out.length).run();
+    r = await db.prepare('SELECT * FROM registros WHERE token = ?').bind(token).first();
+  } else if (!r.titular) await db.prepare('UPDATE registros SET titular = ? WHERE id = ?').bind(clean(`${chk.out[0].nombre} ${chk.out[0].apellido1}`), r.id).run();
+  const res = await guardar(req, env, site, r, chk.out);
+  const j = await res.json();
+  return json({ ...j, token: r.token });
+}
+
+async function guardar(req, env, site, r, out) {
+  const db = env.DB;
   const primera = r.estado !== 'completado';
   await db.prepare("UPDATE registros SET viajeros = ?, estado = 'completado', completado_at = COALESCE(completado_at, ?), actualizado_at = ?, ip = ? WHERE id = ?")
     .bind(JSON.stringify(out), sqlNow(), sqlNow(), req.headers.get('cf-connecting-ip') || '', r.id).run();
