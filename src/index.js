@@ -53,6 +53,7 @@ function makeRef() {
   return 'TS-' + [...crypto.getRandomValues(new Uint8Array(6))].map(b => a[b % a.length]).join('');
 }
 const sqlNow = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString().replace('T', ' ').slice(0, 19);
+const giftLink = async (db, origin, ref) => `${origin}/regalo/${ref}?t=${await refToken(db, 'regalo-' + ref)}`;
 const payLink = async (db, origin, ref) => `${origin}/pagar/${ref}?t=${await refToken(db, 'pagar-' + ref)}`;
 
 // Claves guardadas en D1 que NUNCA se envían al navegador
@@ -165,10 +166,10 @@ async function notifyConfirmed(env, bookingId, origin, { owner = false, guest = 
   const jobs = [];
   if (guest && b.email) jobs.push(sendMail(env, { to: b.email, fromName: site.site_name, replyTo: ownerMail || undefined,
     subject: `Reserva confirmada · ${site.site_name} · ${b.ref}`,
-    html: guestEmail(site, unit, b, { origin, heroUrl: hero, bookingUrl: `${origin}/reserva?ref=${b.ref}`, invoiceUrl: inv }) }));
+    html: guestEmail(site, unit, b, { origin, heroUrl: hero, bookingUrl: `${origin}/reserva?ref=${b.ref}`, invoiceUrl: inv, giftUrl: b.gift ? await giftLink(db, origin, b.ref) : '' }) }));
   if (owner && ownerMail) jobs.push(sendMail(env, { to: ownerMail, fromName: site.site_name, replyTo: b.email,
     subject: `${conflict ? '⚠️ ' : ''}Nueva reserva ${b.ref} · ${b.checkin} → ${b.checkout} · ${money(b.total)}`,
-    html: ownerEmail(site, unit, b, { origin, invoiceUrl: inv, conflict }) }));
+    html: ownerEmail(site, unit, b, { origin, invoiceUrl: inv, conflict, giftUrl: b.gift ? await giftLink(db, origin, b.ref) : '' }) }));
   const res = await Promise.all(jobs);
   const err = res.find(r => r && r.ok === false);
   if (guest && b.email && res[0]?.ok) await db.prepare("UPDATE bookings SET mail_sent_at = datetime('now') WHERE id = ?").bind(b.id).run();
@@ -179,6 +180,16 @@ async function notifyConfirmed(env, bookingId, origin, { owner = false, guest = 
 async function publicApi(req, env, url, path) {
   const db = env.DB;
 
+  // Vale regalo imprimible de una reserva hecha como regalo
+  const mg = path.match(/^\/api\/regalo\/(TS-[A-Z0-9]{6})$/);
+  if (mg && req.method === 'GET') { const m = mg;
+    if (url.searchParams.get('t') !== (await refToken(db, 'regalo-' + m[1]))) return bad('Enlace no válido', 403);
+    const b = await db.prepare('SELECT ref, checkin, checkout, nights, guests, gift, status, stripe_session, sumup_checkout FROM bookings WHERE ref = ?').bind(m[1]).first();
+    if (!b || !b.gift) return bad('Regalo no encontrado', 404);
+    const s = await getSettings(db);
+    return json({ ok: true, ref: b.ref, checkin: b.checkin, checkout: b.checkout, nights: b.nights, guests: b.guests, status: b.status, ...JSON.parse(b.gift),
+      site_name: s.site_name, address: s.address, checkin_time: s.checkin_time, phone: s.phone, amenities: String(s.amenities || '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 8) });
+  }
   if (path.startsWith('/api/registro/')) return registroPublicApi(req, env, path, await getSettings(db));
 
   if (path === '/api/site' && req.method === 'GET') {
@@ -247,11 +258,12 @@ async function publicApi(req, env, url, path) {
       name: name.slice(0, 120), email: email.slice(0, 160), phone: phone.slice(0, 40), country: String(b.country || '').slice(0, 60),
       notes: String(b.notes || '').slice(0, 1000), total: q.total, breakdown: JSON.stringify(q.lines), promo_code: q.promo,
       deposit: q.deposit || 0,
+      gift: b.es_regalo ? JSON.stringify({ para: String(b.gift_para || '').trim().slice(0, 80), de: String(b.gift_de || '').trim().slice(0, 80) || name.split(/\s+/)[0], dedicatoria: String(b.gift_dedicatoria || '').trim().slice(0, 400), fecha: b.gift_fecha === '0' ? 0 : 1 }) : null,
       billing: b.bill_name || b.bill_nif ? JSON.stringify({ name: String(b.bill_name || '').slice(0, 120), nif: String(b.bill_nif || '').slice(0, 30), address: String(b.bill_address || '').slice(0, 240) }) : null,
     };
-    const ins = await db.prepare(`INSERT INTO bookings (ref, unit_id, checkin, checkout, nights, guests, name, email, phone, country, notes, total, breakdown, promo_code, billing, deposit, status, source, expires_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending', 'web', ?)`).bind(booking.ref, booking.unit_id, booking.checkin, booking.checkout, booking.nights, booking.guests,
-      booking.name, booking.email, booking.phone, booking.country, booking.notes, booking.total, booking.breakdown, booking.promo_code, booking.billing, booking.deposit, sqlNow(expiresMs - Date.now())).run();
+    const ins = await db.prepare(`INSERT INTO bookings (ref, unit_id, checkin, checkout, nights, guests, name, email, phone, country, notes, total, breakdown, promo_code, billing, deposit, gift, status, source, expires_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'pending', 'web', ?)`).bind(booking.ref, booking.unit_id, booking.checkin, booking.checkout, booking.nights, booking.guests,
+      booking.name, booking.email, booking.phone, booking.country, booking.notes, booking.total, booking.breakdown, booking.promo_code, booking.billing, booking.deposit, booking.gift, sqlNow(expiresMs - Date.now())).run();
     booking.id = ins.meta.last_row_id;
     if (b.marketing) await addSubscriber(db, { email: booking.email, name: booking.name, source: 'reserva', consent: `${CONSENT_TEXT} (${sqlNow()} UTC)` }).catch(() => {});
 
@@ -350,6 +362,7 @@ async function publicApi(req, env, url, path) {
       name: (b.name || '').split(' ')[0], total: b.total, lines: JSON.parse(b.breakdown || '[]'),
       status: isExpired ? 'expired' : b.status, mode: b.sumup_checkout ? 'sumup' : b.stripe_session ? 'stripe' : 'request',
       invoice: b.status === 'confirmed' && invoiceReady(await getSettings(db)) ? await invoiceUrl(db, url.origin, b.ref) : null,
+      gift: b.gift && b.status === 'confirmed' ? await giftLink(db, url.origin, b.ref) : null,
       deposit: b.deposit || 0, depositStatus: b.deposit_status || null,
       depositLink: b.deposit > 0 && b.status === 'confirmed' && !['held', 'captured', 'released'].includes(b.deposit_status) && b.checkout >= todayMadrid() ? await depositLink(db, url.origin, b.ref) : null });
   }
@@ -694,6 +707,7 @@ async function adminApi(req, env, url, path) {
     for (const r of rows) {
       if (r.status === 'pending' && r.expires_at && r.expires_at < now) r.status = 'expired';
       if (r.source === 'oferta' && r.status !== 'confirmed' && r.status !== 'cancelled') r.pay_link = await payLink(db, url.origin, r.ref);
+      if (r.gift) r.gift_link = await giftLink(db, url.origin, r.ref);
     }
     const ext = (await db.prepare('SELECT e.*, f.name AS feed_name FROM external_blocks e JOIN ical_feeds f ON f.id = e.feed_id WHERE e.end_date >= ? ORDER BY e.start_date').bind(today).all()).results;
     return json({ ok: true, bookings: rows, external: filter === 'upcoming' ? ext : [] });
@@ -956,6 +970,12 @@ export default {
           return new Response(a.body, { status: a.status, headers: h });
         }
         return new Response(new Uint8Array(p.data), { headers: { 'Content-Type': p.mime, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors } });
+      }
+      // Vale regalo imprimible de una reserva (/regalo/TS-XXXXXX?t=…)
+      if (/^\/regalo\/TS-[A-Z0-9]{6}$/.test(path)) {
+        const page = await env.ASSETS.fetch(new Request(new URL('/regalo', url)));
+        const h = new Headers(page.headers); h.set('Cache-Control', 'no-store'); h.set('X-Robots-Tag', 'noindex'); h.set('Referrer-Policy', 'no-referrer');
+        return new Response(page.body, { status: 200, headers: h });
       }
       // Formulario de registro de viajeros (enlace único por estancia)
       if ((m = path.match(/^\/registro\/([A-Za-z0-9_-]+)$/))) {

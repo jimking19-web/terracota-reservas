@@ -416,3 +416,11 @@ html:has(body.has-topbar) { scroll-padding-top: 118px; }
 .paymethod input { accent-color: var(--terra); margin-top: 4px; }
 .paymethod span { display: grid; line-height: 1.35; }
 .paymethod small { color: var(--muted); font-size: 13px; }
+
+/* Reserva como regalo */
+.gift-check { background: var(--terra-l, #f6e3d6); border-radius: 14px; padding: 12px 14px; }
+.gift-fields { border: 1.5px dashed var(--terra); border-radius: 16px; padding: 14px; }
+.gift-fields .form-grid { margin: 0; }
+.gift-count { float: right; font-weight: 400; color: var(--muted); font-size: 12px; }
+.gift-date-tip { background: #fff; border: 1.5px dashed var(--terra); border-radius: 14px; padding: 12px 16px; font-size: 15px; color: var(--ink-2); margin-top: 14px; }
+.gift-date-tip a { color: var(--terra-d); font-weight: 700; }

@@ -328,6 +328,7 @@ async function openBooking(id, cache) {
       ${b.email ? `<a class="btn" href="mailto:${esc(b.email)}?subject=${encodeURIComponent('Tu reserva ' + b.ref)}">Email</a>` : ''}
       ${b.phone ? `<a class="btn" href="https://wa.me/${esc(b.phone.replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}" target="_blank">WhatsApp</a>` : ''}
     </div>
+    ${b.gift ? (() => { let g = {}; try { g = JSON.parse(b.gift); } catch {} return `<div style="margin-top:12px;background:#f6e3d6;border-radius:12px;padding:10px 12px"><b>🎁 Es un regalo</b> para <b>${esc(g.para || '—')}</b> · de ${esc(g.de || '')}${g.dedicatoria ? `<div class="muted small" style="margin-top:4px;font-style:italic">«${esc(g.dedicatoria)}»</div>` : ''}${b.gift_link ? `<div class="row-btns" style="margin-top:6px"><a class="btn" href="${esc(b.gift_link)}" target="_blank" rel="noopener">Ver el vale regalo</a></div>` : ''}</div>`; })() : ''}
     ${!isBlock && b.status === 'confirmed' ? '<div id="regBox" style="margin-top:12px"></div>' : ''}
     ${!isBlock && b.status === 'confirmed' && S.settings.review_message ? reviewBlock(b) : ''}
     ${b.stripe_payment && b.status === 'confirmed' ? '<p class="hint">Si cancelas una reserva pagada, haz el reembolso (total o parcial) desde Stripe con el enlace de arriba.</p>' : ''}

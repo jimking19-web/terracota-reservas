@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
 -- ALTER TABLE bookings ADD COLUMN pay_method TEXT;      (dic 2026, SumUp; ya aplicado)
 -- ALTER TABLE bookings ADD COLUMN sumup_checkout TEXT;
 -- ALTER TABLE bookings ADD COLUMN sumup_payment TEXT;
+-- ALTER TABLE bookings ADD COLUMN gift TEXT;             (dic 2026, «es un regalo»: JSON {para, de, dedicatoria, fecha}; ya aplicado)
 
 -- ALTER TABLE promo_codes ADD COLUMN gifts TEXT;      (dic 2026, códigos con regalo)
 

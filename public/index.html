@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261206a">
+<link rel="stylesheet" href="/styles.css?v=20261231a">
 </head>
 <body>
 
@@ -182,6 +182,7 @@
       <p class="eyebrow">Vales regalo</p>
       <h2 class="display">Regala una escapada</h2>
       <p class="lead">Un vale para disfrutar Terracota Suites cuando quieran, sin fecha. Tú eliges cuántas noches; ellos eligen el momento.</p>
+      <p class="gift-date-tip">🗓️ <b>¿Ya sabes la fecha?</b> <a href="#reservar" id="giftDateLink">Reserva la noche que quieras y marca «Es un regalo»</a>: te preparamos un vale con la fecha cerrada y tu dedicatoria, listo para imprimir.</p>
       <ul class="gc-points" id="gcPoints"></ul>
       <div class="gc-incl" id="gcIncl" hidden><h3>Qué incluye el vale</h3><ul id="gcList"></ul></div>
       <figure class="gc-photo" id="gcPhoto"></figure>
@@ -262,6 +263,15 @@
       <label>Teléfono<input name="phone" type="tel" required autocomplete="tel"></label>
       <label class="full">País<input name="country" autocomplete="country-name" value="España"></label>
       <label class="full">Comentarios (hora estimada de llegada, peticiones…)<textarea name="notes" rows="3"></textarea></label>
+      <label class="check full gift-check"><input type="checkbox" name="es_regalo" id="esRegalo"> <span><b>🎁 Es un regalo</b> · te preparamos un vale bonito para imprimir con tu dedicatoria</span></label>
+      <div class="gift-fields full" id="giftFields" hidden>
+        <div class="form-grid">
+          <label>Para (quien lo recibe)<input name="gift_para" maxlength="80" placeholder="p. ej. Laura"></label>
+          <label>De parte de<input name="gift_de" maxlength="80" placeholder="p. ej. Javi"></label>
+          <label class="full">Dedicatoria <span class="gift-count" id="giftCount">0/400</span><textarea name="gift_dedicatoria" id="giftDed" rows="3" maxlength="400" placeholder="Escribe aquí tu mensaje: saldrá en el vale tal cual"></textarea></label>
+          <label class="check full"><input type="checkbox" name="gift_fecha" checked> <span>Poner la fecha de la escapada en el vale (desmárcalo si quieres que sea sorpresa)</span></label>
+        </div>
+      </div>
       <details class="bill full"><summary>¿Necesitas factura a nombre de una empresa?</summary>
         <div class="form-grid">
           <label class="full">Nombre o razón social<input name="bill_name" autocomplete="organization"></label>
@@ -292,6 +302,6 @@
   <button class="lb-nav next" id="lbNext" aria-label="Siguiente">›</button>
 </dialog>
 
-<script src="/app.js?v=20261206a" type="module"></script>
+<script src="/app.js?v=20261231a" type="module"></script>
 </body>
 </html>

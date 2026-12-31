@@ -76,7 +76,8 @@ function linesTable(b, paidLabel) {
 
 const kv = (k, v) => `<tr><td style="padding:9px 0;border-bottom:1px solid ${C.line};font-family:${SANS};font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:${C.muted};width:120px;vertical-align:top">${k}</td><td style="padding:9px 0;border-bottom:1px solid ${C.line};font-family:${SANS};font-size:15px;color:${C.ink};font-weight:600">${v}</td></tr>`;
 
-export function guestEmail(site, unit, b, { origin, heroUrl, bookingUrl, invoiceUrl, kind = 'confirmed' } = {}) {
+export function guestEmail(site, unit, b, { origin, heroUrl, bookingUrl, invoiceUrl, giftUrl, kind = 'confirmed' } = {}) {
+  let gift = null; try { gift = b.gift ? JSON.parse(b.gift) : null; } catch {}
   const first = esc((b.name || '').trim().split(/\s+/)[0] || '');
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(site.map_query || site.address || site.site_name)}`;
   const isRequest = kind === 'request';
@@ -121,6 +122,12 @@ export function guestEmail(site, unit, b, { origin, heroUrl, bookingUrl, invoice
   ${linesTable(b, isRequest ? 'Total' : (b.paid ? 'Total pagado' : 'Total'))}
   ${!isRequest && b.paid ? `<div style="font-family:${SANS};font-size:13px;color:#3f7a3a;margin-top:8px">✓ Pagado con tarjeta${b.invoice_no ? ` · Factura ${esc(b.invoice_no)}` : ''}</div>` : ''}
 </td></tr>
+${gift && giftUrl && !isRequest ? `<tr><td class="px" style="background:#fff;padding:18px 44px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.terraL};border-radius:18px"><tr><td style="padding:22px 24px;text-align:center">
+  <div style="font-family:${SANS};font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:${C.terra};font-weight:700">🎁 Es un regalo${gift.para ? ' para ' + esc(gift.para) : ''}</div>
+  <div style="font-family:${SERIF};font-size:24px;color:${C.ink};margin:8px 0 6px">Tu vale regalo, listo para imprimir</div>
+  <div style="font-family:${SANS};font-size:14px;line-height:1.6;color:${C.ink2};margin-bottom:14px">Con tu dedicatoria${gift.fecha === 0 ? ' y sin la fecha, para que sea sorpresa' : ''}. Ábrelo, dale a «Imprimir» y mételo en un sobre.</div>
+  ${btn(giftUrl, 'Ver e imprimir el vale regalo')}
+</td></tr></table></td></tr>` : ''}
 ${b.deposit > 0 && !isRequest ? `<tr><td class="px" style="background:#fff;padding:16px 44px 0"><div style="background:${C.terraL};border-radius:14px;padding:14px 16px;font-family:${SANS};font-size:14px;line-height:1.55;color:${C.ink2}"><b style="color:${C.ink}">Fianza de ${money(b.deposit)}</b> · no se cobra. Se retiene en tu tarjeta el día antes de tu llegada y se libera automáticamente unos días después de la salida si todo está bien.</div></td></tr>` : ''}
 <tr><td class="px" align="center" style="background:#fff;padding:22px 44px 30px">
   ${bookingUrl ? btn(bookingUrl, 'Ver mi reserva') : ''}${invoiceUrl ? btn(invoiceUrl, 'Descargar factura', false) : ''}
@@ -141,7 +148,8 @@ ${rules.length || site.cancellation ? `<tr><td class="px" style="background:#fff
   return shell(site, origin, inner, `${isRequest ? 'Solicitud' : 'Reserva confirmada'} ${b.ref} · ${fdate(b.checkin)} → ${fdate(b.checkout)}`);
 }
 
-export function ownerEmail(site, unit, b, { origin, invoiceUrl, conflict } = {}) {
+export function ownerEmail(site, unit, b, { origin, invoiceUrl, conflict, giftUrl } = {}) {
+  let gift = null; try { gift = b.gift ? JSON.parse(b.gift) : null; } catch {}
   const inner = `<tr><td class="px" style="background:#fff;border-radius:26px;padding:32px 40px">
   <div style="font-family:${SANS};font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:${C.terra};font-weight:700">${b.status === 'confirmed' ? 'Nueva reserva pagada' : 'Nueva solicitud'} · ${esc(b.ref)}</div>
   <h1 class="h1" style="margin:10px 0 16px;font-family:${SERIF};font-weight:500;font-size:32px;color:${C.ink}">${esc(b.name)} · ${money(b.total)}</h1>
@@ -153,6 +161,7 @@ export function ownerEmail(site, unit, b, { origin, invoiceUrl, conflict } = {})
     ${kv('Teléfono', esc(b.phone || '—'))}
     ${b.country ? kv('País', esc(b.country)) : ''}
     ${b.notes ? kv('Comentarios', esc(b.notes)) : ''}
+    ${gift ? kv('🎁 Regalo', `Para <b>${esc(gift.para || '—')}</b> · de ${esc(gift.de || '')}${gift.dedicatoria ? `<br><i>«${esc(gift.dedicatoria)}»</i>` : ''}${giftUrl ? `<br><a href="${giftUrl}" style="color:${C.terra}">Ver el vale</a>` : ''}`) : ''}
   </table>
   <div style="height:16px"></div>${linesTable(b, 'Total')}
   <div style="text-align:center;margin-top:22px">${btn(origin + '/admin', 'Abrir el panel')}${invoiceUrl ? btn(invoiceUrl, 'Factura', false) : ''}</div>

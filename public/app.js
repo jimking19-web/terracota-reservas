@@ -453,10 +453,13 @@ async function submitBooking(e) {
   const data = Object.fromEntries(f.entries());
   data.accept = !!f.get('accept');
   data.marketing = !!f.get('marketing');
+  data.es_regalo = !!f.get('es_regalo');
+  data.gift_fecha = f.get('gift_fecha') ? '1' : '0';
   const err = $('#formError');
   if (!data.name || data.name.trim().length < 3) return (err.textContent = 'Indica tu nombre y apellidos');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email || '')) return (err.textContent = 'Revisa el email');
   if ((data.phone || '').replace(/\D/g, '').length < 6) return (err.textContent = 'Indica un teléfono de contacto');
+  if (data.es_regalo && !(data.gift_para || '').trim()) return (err.textContent = 'Indica para quién es el regalo');
   if (!data.accept) return (err.textContent = 'Debes aceptar las condiciones');
   const btn = $('#payBtn'); const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Procesando…'; err.textContent = '';
@@ -466,6 +469,17 @@ async function submitBooking(e) {
   err.textContent = r.error || 'No se pudo completar la reserva';
   if (r.quote) { state.quote = r.quote; renderSummary(); openGuestForm(); }
   if (/reservar|disponible/.test(r.error || '')) loadCalendar();
+}
+
+// ---------- es un regalo ----------
+{
+  const gl = $('#giftDateLink'); if (gl) gl.addEventListener('click', () => { try { sessionStorage.setItem('ts_regalo', '1'); } catch {} });
+  const chk = $('#esRegalo'), box = $('#giftFields'), ded = $('#giftDed');
+  if (chk) {
+    chk.addEventListener('change', () => { box.hidden = !chk.checked; if (chk.checked) { const de = $('#guestForm').elements.gift_de, n = $('#guestForm').elements.name.value.trim().split(/\s+/)[0]; if (!de.value && n) de.value = n; box.querySelector('input').focus(); } });
+    try { if (sessionStorage.getItem('ts_regalo') === '1') { chk.checked = true; box.hidden = false; } } catch {}
+    ded.addEventListener('input', () => { $('#giftCount').textContent = `${ded.value.length}/400`; });
+  }
 }
 
 // ---------- eventos ----------
