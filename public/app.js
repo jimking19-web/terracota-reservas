@@ -371,9 +371,9 @@ function giftLine(nights) {
 function renderSummary() {
   const u = state.unit, q = state.quote;
   $('#sumFrom').textContent = q?.ok ? eur(q.total) : `desde ${eur(state.minPrice ?? u.base_price, 0)}`;
-  $('#sumFromLabel').textContent = q?.ok ? `· ${q.nights} noches` : '/ noche';
+  $('#sumFromLabel').textContent = q?.ok ? `· ${q.nights} noches` : '/ noche + IVA';
   $('#mbPrice').textContent = $('#sumFrom').textContent;
-  $('#mbSub').textContent = q?.ok ? `${fdate(q.checkin, { day: 'numeric', month: 'short' })} – ${fdate(q.checkout, { day: 'numeric', month: 'short' })}` : 'por noche';
+  $('#mbSub').textContent = q?.ok ? `${fdate(q.checkin, { day: 'numeric', month: 'short' })} – ${fdate(q.checkout, { day: 'numeric', month: 'short' })}` : 'por noche + IVA';
   $('#sumIn').textContent = state.checkin ? fdate(state.checkin) : 'Añadir';
   $('#sumOut').textContent = state.checkout ? fdate(state.checkout) : 'Añadir';
   $('#sbIn').textContent = state.checkin ? fdate(state.checkin) : 'Añadir fecha';
@@ -389,7 +389,8 @@ function renderSummary() {
   renderExtras(q);
   if (q?.ok) {
     $('#sumLines').innerHTML = q.lines.map(l => `<div class="row ${l.type}"><span>${esc(l.label)}</span><span>${l.type === 'gift' ? 'Regalo' : eur(l.amount, 2)}</span></div>`).join('')
-      + `<div class="row total"><span>Total</span><span>${eur(q.total, 2)}</span></div>`
+      + `<div class="row total"><span>Total${q.lines.some(l => l.type === 'tax') ? ' (IVA incluido)' : ''}</span><span>${eur(q.total, 2)}</span></div>`
+      + (q.lines.some(l => l.type === 'tax') ? `<div class="vat-note">Desde el 1 de diciembre de 2026 el Gobierno aplica un ${q.lines.find(l => l.type === 'tax').pct} % de IVA a las estancias de hasta 30 noches en alojamientos turísticos como el nuestro (Real Decreto-ley 29/2026). Los precios por noche son sin IVA y aquí se suma aparte.</div>` : '')
       + giftLine(q.nights)
       + (q.deposit > 0 ? `<div class="deposit-note"><b>Fianza ${eur(q.deposit)}</b> · no se cobra: se retiene en tu tarjeta el día antes de llegar y se libera automáticamente tras la salida.</div>` : '')
       + (q.nightly.length > 1 ? `<details><summary>Precio por noche</summary><ul>${q.nightly.map(n => `<li>${fdate(n.date, { day: 'numeric', month: 'short' })} · ${eur(n.price)}</li>`).join('')}</ul></details>` : '');

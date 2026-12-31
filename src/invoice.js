@@ -40,8 +40,10 @@ export async function ensureInvoice(db, b, site) {
 
 export function invoiceHtml(site, unit, b, origin) {
   const lines = JSON.parse(b.breakdown || '[]');
-  const rate = Number(site.vat_rate || 0);
-  const base = rate > 0 ? Math.round(b.total / (1 + rate / 100)) : b.total;
+  // Si la reserva lleva el IVA como línea aparte (desde dic. 2026), la factura lo desglosa con ese importe exacto
+  const taxLine = lines.find(l => l.type === 'tax');
+  const rate = taxLine ? Number(taxLine.pct || 10) : Number(site.vat_rate || 0);
+  const base = taxLine ? b.total - taxLine.amount : rate > 0 ? Math.round(b.total / (1 + rate / 100)) : b.total;
   const vat = b.total - base;
   let bill = {};
   try { bill = JSON.parse(b.billing || '{}') || {}; } catch {}
@@ -52,7 +54,7 @@ export function invoiceHtml(site, unit, b, origin) {
     !bill.name && b.email && esc(b.email),
   ].filter(Boolean).join('<br>');
   const issuer = [`<b>${esc(site.legal_name)}</b>`, 'NIF: ' + esc(site.legal_id), esc(site.fiscal_address || site.address || '').replace(/\n/g, '<br>'), site.license && 'Reg. turístico: ' + esc(site.license), site.email && esc(site.email)].filter(Boolean).join('<br>');
-  const rows = lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${l.type === 'gift' ? 'Regalo' : money(l.amount)}</td></tr>`).join('');
+  const rows = lines.filter(l => l.type !== 'tax').map(l => `<tr><td>${esc(l.label)}</td><td class="n">${l.type === 'gift' ? 'Regalo' : money(l.amount)}</td></tr>`).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Factura ${esc(b.invoice_no)} · ${esc(site.site_name)}</title><meta name="robots" content="noindex">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
@@ -84,7 +86,7 @@ export function invoiceHtml(site, unit, b, origin) {
  <header><img src="/img/logo-email.png" alt="${esc(site.site_name)}"><div><h1>FACTURA</h1><div class="meta">Nº <b>${esc(b.invoice_no)}</b><br>Fecha: <b>${fd(b.invoice_date)}</b><br>Reserva: ${esc(b.ref)}</div></div></header>
  <div class="parties"><div><div class="lbl">Emisor</div>${issuer}</div><div><div class="lbl">Cliente</div>${client}</div></div>
  <div class="stay"><b>${esc(unit.name)}</b> · Estancia del ${fd(b.checkin)} al ${fd(b.checkout)} · ${b.nights} ${b.nights === 1 ? 'noche' : 'noches'} · ${b.guests} huéspedes</div>
- <table><thead><tr><th>Concepto</th><th class="n">Importe${rate > 0 ? ' (IVA incl.)' : ''}</th></tr></thead><tbody>${rows}</tbody></table>
+ <table><thead><tr><th>Concepto</th><th class="n">Importe${rate > 0 && !taxLine ? ' (IVA incl.)' : ''}</th></tr></thead><tbody>${rows}</tbody></table>
  <table class="tot">
   ${rate > 0 ? `<tr><td>Base imponible</td><td class="n">${money(base)}</td></tr><tr><td>IVA ${String(rate).replace('.', ',')} %</td><td class="n">${money(vat)}</td></tr>` : `<tr><td>Base imponible</td><td class="n">${money(base)}</td></tr><tr><td>IVA</td><td class="n">Exento</td></tr>`}
   <tr class="big"><td>Total</td><td class="n">${money(b.total)}</td></tr>

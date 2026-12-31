@@ -192,7 +192,16 @@ export async function quote(db, unit, { checkin, checkout, guests, promo, extras
     const parts = [qty > 1 ? `${qty} × ` : '', x.name, x.per === 'night' ? ` (${nights} noches)` : ''].join('');
     lines.push({ type: 'extra', label: parts, amount: x.price * qty * mult, extra_id: x.id, qty });
   }
-  const total = lines.reduce((a, l) => a + l.amount, 0);
+  let total = lines.reduce((a, l) => a + l.amount, 0);
+  // IVA del alojamiento (RDL 29/2026: 10 % en estancias de hasta 30 noches desde el 1-12-2026). Los precios del
+  // panel van sin IVA y aquí se suma como línea aparte. Se configura en el panel (ajuste guest_vat_pct).
+  const vatRow = await db.prepare("SELECT value FROM settings WHERE key = 'guest_vat_pct'").first().catch(() => null);
+  const vatPct = Number(vatRow?.value || 0);
+  if (vatPct > 0 && nights <= 30 && total > 0) {
+    const tax = Math.round(total * vatPct / 100);
+    lines.push({ type: 'tax', label: `IVA ${String(vatPct).replace('.', ',')} %`, amount: tax, pct: vatPct });
+    total += tax;
+  }
   return {
     ok: true, unit: unit.slug, checkin, checkout, nights, guests, lines, total,
     totalFormatted: money(total), promo: promoApplied, promoError,
