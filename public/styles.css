@@ -446,3 +446,18 @@ html:has(body.has-topbar) { scroll-padding-top: 118px; }
 .rp-cta { display: block; background: #E7B95B; color: #1D2A44; font-weight: 800; border-radius: 999px; padding: 14px 20px; text-decoration: none; font-size: 16px; box-shadow: 0 10px 24px -10px rgba(231,185,91,.8); position: relative; z-index: 1; }
 .rp-cta:hover { background: #F0C873; }
 .rp-later { background: none; border: 0; color: rgba(246,231,200,.7); font-size: 13.5px; margin-top: 10px; text-decoration: underline; cursor: pointer; position: relative; z-index: 1; }
+
+/* Popup de San Valentín: mismo formato, otra piel */
+.rp-card.sv { background: radial-gradient(120% 80% at 50% 0%, #FFF1EC 0%, #FBE1DA 55%, #F6CFC6 100%); color: #5A1F27; border-color: rgba(176,48,72,.3); }
+.rp-card.sv::after { border-color: rgba(176,48,72,.3); }
+.rp-card.sv .rp-eyebrow { color: #B03048; }
+.rp-card.sv h2 { color: #5A1F27; }
+.rp-card.sv .rp-txt { color: #7A3A40; }
+.rp-card.sv .rp-txt b { color: #5A1F27; }
+.rp-card.sv .rp-prices span { background: rgba(255,255,255,.55); border-color: rgba(176,48,72,.25); color: #7A3A40; }
+.rp-card.sv .rp-prices b { color: #B03048; }
+.rp-card.sv .rp-cta { background: #B03048; color: #FFF1EC; box-shadow: 0 10px 24px -10px rgba(176,48,72,.7); }
+.rp-card.sv .rp-cta:hover { background: #C23B54; }
+.rp-card.sv .rp-later { color: #7A3A40; }
+.rp-card.sv .rp-x { background: rgba(90,31,39,.08); color: #5A1F27; }
+.reyes-pop:has(.sv)::backdrop { background: rgba(60, 20, 28, .55); }

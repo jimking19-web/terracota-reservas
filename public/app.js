@@ -575,23 +575,41 @@ function renderUnitsPicker() {
   };
 }
 
-// ---------- popup de Reyes (vale regalo) ----------
-// Se enseña una vez por visita hasta el 6 de enero incluido; después desaparece solo.
-const REYES_END = '2027-01-06';
+// ---------- popup de temporada (vale regalo) ----------
+// Reyes hasta el 6 de enero y San Valentín del 7 de enero al 14 de febrero; después no sale nada.
+// Una vez por visita y por campaña.
+const REYES_ART = `<svg class="rp-stars" viewBox="0 0 400 120" aria-hidden="true"><path d="M200 8 l7 20 21 1 -17 13 6 20 -17-12 -17 12 6-20 -17-13 21-1z" fill="#E7B95B"/><path d="M200 60 C 150 78 95 88 20 92" stroke="#E7B95B" stroke-width="1.6" fill="none" stroke-dasharray="2 6" stroke-linecap="round"/><circle cx="70" cy="30" r="2.2" fill="#F6E7C8"/><circle cx="120" cy="52" r="1.6" fill="#F6E7C8"/><circle cx="300" cy="26" r="2" fill="#F6E7C8"/><circle cx="342" cy="60" r="1.4" fill="#F6E7C8"/><circle cx="262" cy="70" r="1.8" fill="#F6E7C8"/><circle cx="40" cy="64" r="1.3" fill="#F6E7C8"/></svg>
+<svg class="rp-crown" viewBox="0 0 120 70" aria-hidden="true"><path d="M12 58 L6 16 L34 38 L60 8 L86 38 L114 16 L108 58 Z" fill="#E7B95B"/><rect x="12" y="58" width="96" height="8" rx="3" fill="#C8643B"/><circle cx="6" cy="14" r="5" fill="#C8643B"/><circle cx="60" cy="7" r="5" fill="#C8643B"/><circle cx="114" cy="14" r="5" fill="#C8643B"/><circle cx="60" cy="40" r="6" fill="#1D2A44"/></svg>`;
+const SV_ART = `<svg class="rp-stars" viewBox="0 0 400 120" aria-hidden="true"><g fill="#E59AA6"><path d="M60 34 c-6-8-18-2-12 8 l12 12 12-12 c6-10-6-16-12-8z"/><path d="M330 24 c-4-6-13-2-9 6 l9 9 9-9 c4-8-5-12-9-6z"/><path d="M350 76 c-3-4-9-1-6 4 l6 6 6-6 c3-5-3-8-6-4z"/><path d="M34 86 c-3-4-9-1-6 4 l6 6 6-6 c3-5-3-8-6-4z"/></g><g fill="#fff" opacity=".8"><circle cx="110" cy="22" r="2"/><circle cx="290" cy="58" r="1.6"/><circle cx="96" cy="70" r="1.4"/></g></svg>
+<svg class="rp-crown" viewBox="0 0 120 80" aria-hidden="true"><path d="M60 72 C 18 46 6 22 24 10 C 38 2 52 8 60 20 C 68 8 82 2 96 10 C 114 22 102 46 60 72 Z" fill="#B03048"/><path d="M40 24 c4-6 12-6 16 0" stroke="#FFF1EC" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/><g stroke="#5A1F27" stroke-width="2.2" fill="#FFF1EC" stroke-linejoin="round"><path d="M44 38 h14 c1 8-2 14-7 15 c-5-1-8-7-7-15z"/><path d="M62 38 h14 c1 8-2 14-7 15 c-5-1-8-7-7-15z"/></g><path d="M51 53 v10 M69 53 v10 M46 63 h10 M64 63 h10" stroke="#5A1F27" stroke-width="2.2" stroke-linecap="round"/><path d="M46 44 h10 M64 44 h10" stroke="#B03048" stroke-width="3"/></svg>`;
+const CAMPAIGNS = [
+  { id: 'reyes', end: '2027-01-06', cls: '', art: REYES_ART, title: 'Este año, que los Reyes traigan una escapada',
+    txt: 'Un vale regalo para dormir en Terracota Suites: chimenea, bañera, vino y cero prisas. Sin fecha, válido un año. <b>Llega al momento por email</b>, listo para imprimir y dejar junto a los zapatos.',
+    count: d => d === 0 ? 'Hoy es Reyes · llega al momento' : d === 1 ? '¡Mañana es la noche de Reyes!' : `Faltan ${d} días para Reyes` },
+  { id: 'sanvalentin', end: '2027-02-14', cls: 'sv', art: SV_ART, title: 'Por San Valentín, regala una noche para dos',
+    txt: 'Chimenea encendida, bañera para dos, vino y velas. Un vale regalo para Terracota Suites, sin fecha y válido un año: <b>llega al momento por email</b>, listo para imprimir y meter en una tarjeta.',
+    count: d => d === 0 ? 'Hoy es San Valentín · llega al momento' : d === 1 ? '¡Mañana es San Valentín!' : `Faltan ${d} días para San Valentín` },
+];
 function reyesPopup() {
   const d = $('#reyesPop');
   if (!d || !(gc.price > 0) || $('#regalo').hidden) return;
   const today = state.today || new Date().toISOString().slice(0, 10);
-  if (today > REYES_END || location.hash === '#regalo' || new URLSearchParams(location.search).get('entrada')) return;
-  try { if (sessionStorage.getItem('ts_reyes')) return; } catch {}
-  const left = Math.round((Date.parse(REYES_END) - Date.parse(today)) / 864e5);
-  $('#rpCount').textContent = left === 0 ? 'Hoy es Reyes · llega al momento' : left === 1 ? '¡Mañana es la noche de Reyes!' : `Faltan ${left} días para Reyes`;
+  const c = CAMPAIGNS.find(x => today <= x.end);
+  if (!c || location.hash === '#regalo' || new URLSearchParams(location.search).get('entrada')) return;
+  const key = 'ts_pop_' + c.id;
+  try { if (sessionStorage.getItem(key)) return; } catch {}
+  const left = Math.round((Date.parse(c.end) - Date.parse(today)) / 864e5);
+  $('#rpCard').className = 'rp-card ' + c.cls;
+  $('#rpArt').innerHTML = c.art;
+  $('#rpCount').textContent = c.count(left);
+  $('#reyesT').textContent = c.title;
+  $('#rpTxt').innerHTML = c.txt;
   const p2 = giftPrice(2);
   $('#rpPrices').innerHTML = `<span><b>${eur(gc.price, 0)}</b>1 noche</span>${p2 ? `<span><b>${eur(p2, 0)}</b>2 noches</span>` : ''}`;
-  const close = () => { try { sessionStorage.setItem('ts_reyes', '1'); } catch {} d.close(); };
+  const close = () => { try { sessionStorage.setItem(key, '1'); } catch {} d.close(); };
   d.querySelectorAll('[data-rp-close]').forEach(b => b.onclick = close);
   d.addEventListener('click', e => { if (e.target === d) close(); });
-  $('#rpGo').onclick = e => { e.preventDefault(); close(); track('reyes_popup', {}); $('#regalo').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('#rpGo').onclick = e => { e.preventDefault(); close(); track('popup_' + c.id, {}); $('#regalo').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   setTimeout(() => { if (!document.querySelector('dialog[open]')) d.showModal(); }, 3500);
 }
 
