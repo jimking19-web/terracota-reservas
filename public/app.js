@@ -575,6 +575,26 @@ function renderUnitsPicker() {
   };
 }
 
+// ---------- popup de Reyes (vale regalo) ----------
+// Se enseña una vez por visita hasta el 6 de enero incluido; después desaparece solo.
+const REYES_END = '2027-01-06';
+function reyesPopup() {
+  const d = $('#reyesPop');
+  if (!d || !(gc.price > 0) || $('#regalo').hidden) return;
+  const today = state.today || new Date().toISOString().slice(0, 10);
+  if (today > REYES_END || location.hash === '#regalo' || new URLSearchParams(location.search).get('entrada')) return;
+  try { if (sessionStorage.getItem('ts_reyes')) return; } catch {}
+  const left = Math.round((Date.parse(REYES_END) - Date.parse(today)) / 864e5);
+  $('#rpCount').textContent = left === 0 ? 'Hoy es Reyes · llega al momento' : left === 1 ? '¡Mañana es la noche de Reyes!' : `Faltan ${left} días para Reyes`;
+  const p2 = giftPrice(2);
+  $('#rpPrices').innerHTML = `<span><b>${eur(gc.price, 0)}</b>1 noche</span>${p2 ? `<span><b>${eur(p2, 0)}</b>2 noches</span>` : ''}`;
+  const close = () => { try { sessionStorage.setItem('ts_reyes', '1'); } catch {} d.close(); };
+  d.querySelectorAll('[data-rp-close]').forEach(b => b.onclick = close);
+  d.addEventListener('click', e => { if (e.target === d) close(); });
+  $('#rpGo').onclick = e => { e.preventDefault(); close(); track('reyes_popup', {}); $('#regalo').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  setTimeout(() => { if (!document.querySelector('dialog[open]')) d.showModal(); }, 3500);
+}
+
 async function init() {
   { const p = new URLSearchParams(location.search); track('visita', { ref: document.referrer, utm: p.get('utm_source') || p.get('ref') || '', lang: navigator.language }); }
   const site = await api('/api/site');
@@ -593,6 +613,7 @@ async function init() {
   const ld = { '@context': 'https://schema.org', '@type': 'LodgingBusiness', name: s.site_name, description: s.intro, address: { '@type': 'PostalAddress', addressLocality: 'Bullas', addressRegion: 'Murcia', addressCountry: 'ES' },
     telephone: s.phone || undefined, email: s.email || undefined, url: location.origin, image: site.photos.slice(0, 5).map(p => `${location.origin}/foto/${p.id}`), checkinTime: s.checkin_time, checkoutTime: s.checkout_time };
   const sc = document.createElement('script'); sc.type = 'application/ld+json'; sc.textContent = JSON.stringify(ld); document.head.appendChild(sc);
+  reyesPopup();
   await loadCalendar();
   // Enlace con fechas (p. ej. desde el email de «reserva a medias»): ?entrada=AAAA-MM-DD&salida=AAAA-MM-DD&huespedes=2
   const qp = new URLSearchParams(location.search);
